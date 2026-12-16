@@ -1,0 +1,63 @@
+﻿using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
+
+namespace TabbedWindow.WinForms;
+
+/// <summary>Win32 calls for the dark theme of native controls and window title bars.</summary>
+public static class NativeTheme
+{
+    private const string DarkExplorerTheme = "DarkMode_Explorer";
+
+    private const int DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19;
+    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    private const int DWMWA_BORDER_COLOR = 34;
+    private const int DWMWA_CAPTION_COLOR = 35;
+    private const int DWMWA_TEXT_COLOR = 36;
+
+    /// <summary>Makes Windows paint the scroll bars of a native control dark.</summary>
+    public static void UseDarkExplorerTheme(IntPtr handle) => _ = SetWindowTheme(handle, DarkExplorerTheme, null);
+
+    /// <summary>Makes the DWM-drawn title bar and border of a window dark.</summary>
+    public static void UseDarkTitleBar(IntPtr handle)
+    {
+        if (!IsWindows10Build(17763))
+            return;
+
+        var attribute = IsWindows10Build(18985)
+            ? DWMWA_USE_IMMERSIVE_DARK_MODE
+            : DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1;
+
+        var enabled = 1;
+        _ = DwmSetWindowAttribute(handle, attribute, ref enabled, sizeof(int));
+    }
+
+    /// <summary>
+    /// Paints the DWM-drawn title bar and border of a window in the given colours, instead of the
+    /// accent colour Windows may use for active windows. Windows 11 only; older versions keep theirs.
+    /// </summary>
+    public static void SetTitleBarColors(IntPtr handle, Color caption, Color text, Color border)
+    {
+        if (!IsWindows10Build(22000))
+            return;
+
+        var value = ToColorRef(caption);
+        _ = DwmSetWindowAttribute(handle, DWMWA_CAPTION_COLOR, ref value, sizeof(int));
+        value = ToColorRef(text);
+        _ = DwmSetWindowAttribute(handle, DWMWA_TEXT_COLOR, ref value, sizeof(int));
+        value = ToColorRef(border);
+        _ = DwmSetWindowAttribute(handle, DWMWA_BORDER_COLOR, ref value, sizeof(int));
+    }
+
+    /// <summary>A COLORREF: 0x00BBGGRR.</summary>
+    private static int ToColorRef(Color color) => color.R | (color.G << 8) | (color.B << 16);
+
+    private static bool IsWindows10Build(int build)
+        => Environment.OSVersion.Version.Major >= 10 && Environment.OSVersion.Version.Build >= build;
+
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetWindowTheme(IntPtr hWnd, string? subAppName, string? subIdList);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+}

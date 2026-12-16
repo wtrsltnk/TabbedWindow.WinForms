@@ -1,0 +1,101 @@
+# TabbedWindow.WinForms
+
+Hoofdvenster voor WinForms-apps (.NET 10): het menu staat in een eigen titelbalk, met daaronder een tabbalk zoals in een browser. Volgt de donkere of lichte modus van de app.
+
+- `TitleBarForm`: basisklasse voor het venster, zonder standaardtitelbalk. Slepen, dubbelklikken en formaat wijzigen blijven werken.
+- `TitleBar`: icoon, menu en vensterknoppen. `RightStrip` is een optionele strip links van de vensterknoppen.
+- `TitleBarMenuStrip` en `AppMenuRenderer`: het menu en zijn kleuren.
+- `DarkModeTabControl`: tabs met sluitknop, ＋-knop, scrollen en verslepen. In lichte modus tekent Windows de tabs en zijn er geen ✕ en ＋.
+- `IIconTab`: een tabpagina met een icoon links op de tab (donkere modus); de spinner vervangt het zolang de pagina bezig is.
+- `IRenamableTab`: een tabpagina die je met dubbelklikken hernoemt. `ICancellableTab`: een tabpagina met een stopknop zolang hij bezig is (`Enabled = false`).
+- `TabNavigator`: Ctrl+Tab in kijkvolgorde, en na sluiten terug naar de vorige tab.
+- `FlatButton`: een knop zonder rand, ook in donkere modus. Kleuren stel je in via `BackColor` en `FlatAppearance`.
+- `ChoiceBox`: een keuzelijst in dezelfde stijl, met vrije hoogte. Vul `Items` en lees `SelectedItem`.
+- `BoxSplitter`: een sleepbalk die de hoogte van het vak erboven verandert, voor vakken onder elkaar in een scrollend paneel.
+- `ThemedDialog`: basisklasse voor dialogen, met de kleuren van het hoofdvenster, ook in de titelbalk (Windows 11).
+- `AppPalette` en `NativeTheme`: de kleuren en het donkere thema voor eigen controls.
+
+## Installeren
+
+```
+dotnet add package TabbedWindow.WinForms
+```
+
+## Gebruik
+
+Zet in `Program.cs` de kleurmodus vóór het eerste venster; `AppPalette` leest die één keer:
+
+```csharp
+ApplicationConfiguration.Initialize();
+Application.SetColorMode(SystemColorMode.Dark);
+Application.Run(new MainForm());
+```
+
+Het venster:
+
+```csharp
+using System.Windows.Forms;
+using TabbedWindow.WinForms;
+
+public class MainForm : TitleBarForm
+{
+    private readonly DarkModeTabControl _tabs = new() { Dock = DockStyle.Fill };
+    private readonly TabNavigator _navigator;
+
+    public MainForm()
+    {
+        Text = "Mijn app";
+
+        var file = new ToolStripMenuItem("File");
+        file.DropDownItems.Add("Exit", null, (_, _) => Close());
+        var menu = new TitleBarMenuStrip();
+        menu.Items.Add(file);
+        MainMenuStrip = menu;
+
+        _tabs.TabPages.Add(new TabPage("Tab 1"));
+        Controls.Add(_tabs);
+        InstallTitleBar(menu);   // na de andere controls
+
+        _navigator = new TabNavigator(_tabs);
+        FormClosed += (_, _) => _navigator.Dispose();
+
+        _tabs.NewTabRequested += (_, _) => _tabs.TabPages.Add(new TabPage("Nieuw"));
+        _tabs.TabCloseRequested += (_, e) =>
+        {
+            if (_tabs.TabCount <= 1)
+                return;
+            _navigator.Remove(e.Page);
+            e.Page.Dispose();
+        };
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        => _navigator.ProcessKey(keyData) || base.ProcessCmdKey(ref msg, keyData);
+}
+```
+
+## Bouwen
+
+Vereist de .NET 10 SDK op Windows.
+
+```
+dotnet test
+dotnet pack src/TabbedWindow.WinForms -c Release
+```
+
+Het package komt in `artifacts`.
+
+## Uitbrengen
+
+GitHub Actions bouwt en test elke push op `master` en elke pull request. Een tag met een versienummer zet die versie ook op nuget.org:
+
+```
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+Een versie op nuget.org is definitief: voor een correctie maak je een nieuwe. Een proefversie heet bijvoorbeeld `v1.1.0-beta.1`.
+
+## Licentie
+
+MIT
