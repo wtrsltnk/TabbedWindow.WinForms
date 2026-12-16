@@ -3,6 +3,7 @@
     <File Path=".github/workflows/build.yml" />
     <File Path="README.md" />
   </Folder>
+  <Project Path="samples/TabbedWindow.WinForms.Example/TabbedWindow.WinForms.Example.csproj" />
   <Project Path="src/TabbedWindow.WinForms/TabbedWindow.WinForms.csproj" />
   <Project Path="tests/TabbedWindow.WinForms.Tests/TabbedWindow.WinForms.Tests.csproj" />
 </Solution>

@@ -177,8 +177,8 @@ public sealed class DarkModeTabControl : TabControl
     private static void ApplyPageTheme(TabPage page)
     {
         page.UseVisualStyleBackColor = false;
-        page.BackColor = AppPalette.ListBack;
-        page.ForeColor = AppPalette.ListFore;
+        page.BackColor = TabSelected;   // one surface with the selected tab button
+        page.ForeColor = TabFore;
     }
 
     protected override void OnSelectedIndexChanged(EventArgs e)

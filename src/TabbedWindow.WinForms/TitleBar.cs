@@ -75,6 +75,43 @@ public sealed class TitleBar : Control
         }
     }
 
+    /// <summary>
+    /// Adds a drop-down button on the right, just left of the window buttons, for example to select
+    /// something for the whole window. It goes in <see cref="RightStrip"/>, after what is already there.
+    /// </summary>
+    /// <param name="text">Text on the button; change it later through the returned button.</param>
+    /// <param name="fill">
+    /// Adds the menu items to the (empty) collection. Called now, as the button only shows its arrow
+    /// when it has items, and again every time the menu opens.
+    /// </param>
+    public ToolStripDropDownButton AddRightDropDown(string text, Action<ToolStripItemCollection> fill)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(fill);
+
+        var button = new ToolStripDropDownButton(text);
+        button.DropDownOpening += (_, _) => Refill();
+        Refill();
+
+        RightStrip ??= new TitleBarMenuStrip
+        {
+            Dock = DockStyle.None,
+            AutoSize = true,
+            GripStyle = ToolStripGripStyle.Hidden,
+            Renderer = new AppMenuRenderer(),
+            BackColor = AppPalette.WindowBack,
+            ForeColor = AppPalette.WindowFore,
+        };
+        RightStrip.Items.Add(button);
+        return button;
+
+        void Refill()
+        {
+            button.DropDownItems.Clear();
+            fill(button.DropDownItems);
+        }
+    }
+
     private void RightStrip_SizeChanged(object? sender, EventArgs e) => PerformLayout();
 
     private ToolStrip? Menu => Controls.OfType<ToolStrip>().FirstOrDefault(strip => strip != RightStrip);

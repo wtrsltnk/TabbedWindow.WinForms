@@ -3,7 +3,7 @@
 Hoofdvenster voor WinForms-apps (.NET 10): het menu staat in een eigen titelbalk, met daaronder een tabbalk zoals in een browser. Volgt de donkere of lichte modus van de app.
 
 - `TitleBarForm`: basisklasse voor het venster, zonder standaardtitelbalk. Slepen, dubbelklikken en formaat wijzigen blijven werken.
-- `TitleBar`: icoon, menu en vensterknoppen. `RightStrip` is een optionele strip links van de vensterknoppen.
+- `TitleBar`: icoon, menu en vensterknoppen. `AddRightDropDown` zet een keuzelijst links van de vensterknoppen; `RightStrip` is de strip waar die in staat, of een eigen strip.
 - `TitleBarMenuStrip` en `AppMenuRenderer`: het menu en zijn kleuren.
 - `DarkModeTabControl`: tabs met sluitknop, ＋-knop, scrollen en verslepen. In lichte modus tekent Windows de tabs en zijn er geen ✕ en ＋.
 - `IIconTab`: een tabpagina met een icoon links op de tab (donkere modus); de spinner vervangt het zolang de pagina bezig is.
@@ -12,6 +12,7 @@ Hoofdvenster voor WinForms-apps (.NET 10): het menu staat in een eigen titelbalk
 - `FlatButton`: een knop zonder rand, ook in donkere modus. Kleuren stel je in via `BackColor` en `FlatAppearance`.
 - `ChoiceBox`: een keuzelijst in dezelfde stijl, met vrije hoogte. Vul `Items` en lees `SelectedItem`.
 - `BoxSplitter`: een sleepbalk die de hoogte van het vak erboven verandert, voor vakken onder elkaar in een scrollend paneel.
+- `MarkdownView`: alleen-lezen weergave van markdown, met selecteerbare tekst, tabellen, YAML front matter en zoom (Ctrl+muiswiel). Vul `Markdown`; klikken op links en het laden van afbeeldingen regel je zelf via `LinkClicked` en `ImageRequested`.
 - `ThemedDialog`: basisklasse voor dialogen, met de kleuren van het hoofdvenster, ook in de titelbalk (Windows 11).
 - `AppPalette` en `NativeTheme`: de kleuren en het donkere thema voor eigen controls.
 
@@ -72,6 +73,33 @@ public class MainForm : TitleBarForm
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         => _navigator.ProcessKey(keyData) || base.ProcessCmdKey(ref msg, keyData);
 }
+```
+
+Een keuzelijst rechts in de titelbalk, na `InstallTitleBar`. Het menu wordt bij elke opening opnieuw gevuld:
+
+```csharp
+ToolStripDropDownButton button = null!;
+button = TitleBar!.AddRightDropDown("Geen", items =>
+{
+    foreach (var name in new[] { "Geen", "Test", "Productie" })
+        items.Add(name, null, (_, _) => button.Text = name);
+});
+```
+
+Markdown in een tab:
+
+```csharp
+var view = new MarkdownView { Dock = DockStyle.Fill, Markdown = "# Titel\n\nTekst met een [link](https://example.com)." };
+view.LinkClicked += (_, e) => MessageBox.Show(e.Target);
+page.Controls.Add(view);
+```
+
+## Voorbeeld-app
+
+`samples/TabbedWindow.WinForms.Example` laat alle onderdelen zien, in donkere en lichte modus:
+
+```
+dotnet run --project samples/TabbedWindow.WinForms.Example
 ```
 
 ## Bouwen
