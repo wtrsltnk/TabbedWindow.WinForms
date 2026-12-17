@@ -187,6 +187,13 @@ public sealed class MarkdownView : Control
 
     public void CopySelection() => CopyToClipboard(SelectedText);
 
+    /// <summary>Shows the end of the text, e.g. after adding to a chat; setting <see cref="Markdown"/> goes to the top.</summary>
+    public void ScrollToEnd()
+    {
+        EnsureLayout();
+        ScrollBy(_verticalScroll, int.MaxValue / 2);
+    }
+
     public Size MeasureContent(int viewportWidth)
     {
         EnsureFonts();

@@ -30,6 +30,7 @@ internal sealed class MarkdownPage : TabPage, IIconTab
 
         | Part | Where to see it |
         |------|-----------------|
+        | `ChatInputControl` | the Chat tab |
         | `ChoiceBox`, `FlatButton`, `ThemedDialog` | the Controls tab |
         | `ICancellableTab` | the Busy tab |
         | `IRenamableTab` | a new tab: double-click its title |

@@ -13,6 +13,7 @@ Hoofdvenster voor WinForms-apps (.NET 10): het menu staat in een eigen titelbalk
 - `ChoiceBox`: een keuzelijst in dezelfde stijl, met vrije hoogte. Vul `Items` en lees `SelectedItem`.
 - `BoxSplitter`: een sleepbalk die de hoogte van het vak erboven verandert, voor vakken onder elkaar in een scrollend paneel.
 - `MarkdownView`: alleen-lezen weergave van markdown, met selecteerbare tekst, tabellen, YAML front matter en zoom (Ctrl+muiswiel). Vul `Markdown`; klikken op links en het laden van afbeeldingen regel je zelf via `LinkClicked` en `ImageRequested`.
+- `ChatInputControl`: invoer voor een chat, met een tekstvak dat meegroeit en een verzendknop die een stopknop wordt zolang `Generating` aan staat. Enter verstuurt (`MessageSubmitted`), Shift+Enter begint een nieuwe regel. Met `AllowImages` kun je afbeeldingen toevoegen of plakken.
 - `ThemedDialog`: basisklasse voor dialogen, met de kleuren van het hoofdvenster, ook in de titelbalk (Windows 11).
 - `AppPalette` en `NativeTheme`: de kleuren en het donkere thema voor eigen controls.
 
@@ -92,6 +93,20 @@ Markdown in een tab:
 var view = new MarkdownView { Dock = DockStyle.Fill, Markdown = "# Titel\n\nTekst met een [link](https://example.com)." };
 view.LinkClicked += (_, e) => MessageBox.Show(e.Target);
 page.Controls.Add(view);
+```
+
+Een chat, met de invoer onder het gesprek:
+
+```csharp
+var view = new MarkdownView { Dock = DockStyle.Fill };
+var input = new ChatInputControl { Dock = DockStyle.Bottom };   // bepaalt zijn eigen hoogte
+input.MessageSubmitted += (_, e) =>
+{
+    view.Markdown += $"\n\n**Jij:** {e.Text}";
+    view.ScrollToEnd();
+};
+page.Controls.Add(view);
+page.Controls.Add(input);
 ```
 
 ## Voorbeeld-app

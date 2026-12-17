@@ -22,6 +22,7 @@ internal sealed class MainForm : TitleBarForm
         Text = "TabbedWindow.WinForms example";
 
         _tabs.TabPages.Add(_markdownPage);
+        _tabs.TabPages.Add(new ChatPage());
         _tabs.TabPages.Add(new ControlsPage());
         _tabs.TabPages.Add(new BusyPage());
 
