@@ -13,7 +13,10 @@ internal static class TitleBarNative
     public const int HTTRANSPARENT = -1;
     public const int HTCLIENT = 1;
     public const int HTCAPTION = 2;
+    public const int HTSYSMENU = 3;
     public const int HTTOP = 12;
+
+    private const int SW_RESTORE = 9;
 
     private const int SM_CYFRAME = 33;
     private const int SM_CXPADDEDBORDER = 92;
@@ -46,6 +49,9 @@ internal static class TitleBarNative
 
     public static bool IsMaximized(IntPtr handle) => IsZoomed(handle);
 
+    /// <summary>Brings a minimized window back as it was, normal or maximized.</summary>
+    public static void Restore(IntPtr handle) => _ = ShowWindow(handle, SW_RESTORE);
+
     /// <summary>Makes Windows recalculate the non-client area, so WM_NCCALCSIZE applies immediately.</summary>
     public static void RecalculateFrame(IntPtr handle) => _ = SetWindowPos(
         handle, IntPtr.Zero, 0, 0, 0, 0,
@@ -57,6 +63,10 @@ internal static class TitleBarNative
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsZoomed(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ShowWindow(IntPtr hWnd, int command);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

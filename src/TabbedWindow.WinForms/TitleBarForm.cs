@@ -7,7 +7,8 @@ namespace TabbedWindow.WinForms;
 /// <summary>
 /// A main window without the standard caption: <see cref="WinForms.TitleBar"/> takes over that role,
 /// with the menu in it. The top edge stays resizable, and dragging or double-clicking the title bar
-/// behaves as on a normal caption. Derive the main form from this class and call
+/// behaves as on a normal caption,
+/// as does clicking (system menu) or double-clicking (close) the window icon. Derive the main form from this class and call
 /// <see cref="InstallTitleBar"/> after <c>InitializeComponent</c>.
 /// </summary>
 public class TitleBarForm : Form
@@ -42,6 +43,16 @@ public class TitleBarForm : Form
         Controls.Add(TitleBar);   // added last, so docked first at the top
 
         ResumeLayout(true);
+    }
+
+    /// <summary>
+    /// Brings the window back when it is minimized, as it was before: normal or maximized. Setting
+    /// <see cref="Form.WindowState"/> to <see cref="FormWindowState.Normal"/> loses the latter.
+    /// </summary>
+    public void RestoreFromMinimized()
+    {
+        if (WindowState == FormWindowState.Minimized)
+            TitleBarNative.Restore(Handle);
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -102,8 +113,12 @@ public class TitleBarForm : Form
         if (!TitleBarNative.IsMaximized(Handle) && point.Y < TitleBarNative.ResizeBorder(DeviceDpi))
             return TitleBarNative.HTTOP;
 
-        return TitleBar != null && TitleBar.Bounds.Contains(point)
-            ? TitleBarNative.HTCAPTION
-            : TitleBarNative.HTCLIENT;
+        if (TitleBar == null || !TitleBar.Bounds.Contains(point))
+            return TitleBarNative.HTCLIENT;
+
+        // Windows opens the system menu on a click there, and closes the window on a double-click.
+        return ControlBox && TitleBar.IconBounds.Contains(point.X - TitleBar.Left, point.Y - TitleBar.Top)
+            ? TitleBarNative.HTSYSMENU
+            : TitleBarNative.HTCAPTION;
     }
 }

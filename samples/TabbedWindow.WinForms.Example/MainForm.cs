@@ -8,7 +8,13 @@ namespace TabbedWindow.WinForms.Example;
 /// <summary>The menu and a drop-down in the title bar, and a tab for each part of the library.</summary>
 internal sealed class MainForm : TitleBarForm
 {
-    private readonly DarkModeTabControl _tabs = new() { Dock = DockStyle.Fill };
+    private readonly DarkModeTabControl _tabs = new()
+    {
+        Dock = DockStyle.Fill,
+        CloseTabsAutomatically = true,   // asks the page first: see NotePage
+        SelectAfterClose = TabCloseSelection.Previous,
+        ShowToolTips = true,
+    };
     private readonly MarkdownPage _markdownPage = new();
     private readonly TabNavigator _navigator;
     private int _noteCount;
@@ -39,16 +45,20 @@ internal sealed class MainForm : TitleBarForm
         FormClosed += (_, _) => _navigator.Dispose();
 
         _tabs.NewTabRequested += (_, _) => AddNote();
-        _tabs.TabCloseRequested += (_, e) => CloseTab(e.Page);
+        _tabs.TabClosed += (_, e) =>
+        {
+            if (e.Page == _markdownPage)
+                TitleBar!.RightStrip = null;   // its zoom has nothing left to act on
+        };
     }
 
     private TitleBarMenuStrip CreateMenu()
     {
         var newTab = new ToolStripMenuItem("New tab", null, (_, _) => AddNote(), Keys.Control | Keys.N);
-        var closeTab = new ToolStripMenuItem("Close tab", null, (_, _) =>
+        var closeTab = new ToolStripMenuItem("Close tab", null, async (_, _) =>
         {
-            if (_tabs.SelectedTab is { } selected)
-                CloseTab(selected);
+            if (_tabs.SelectedTab is { } selected && (_tabs.TabCount > 1 || _tabs.AllowCloseLastTab))
+                await _tabs.CloseTabAsync(selected);
         }, Keys.Control | Keys.F4);
         var otherMode = new ToolStripMenuItem(AppPalette.Dark ? "Restart in light mode" : "Restart in dark mode", null, (_, _) => RestartInOtherMode());
         var exit = new ToolStripMenuItem("Exit", null, (_, _) => Close());
@@ -58,7 +68,32 @@ internal sealed class MainForm : TitleBarForm
 
         var menu = new TitleBarMenuStrip();
         menu.Items.Add(file);
+        menu.Items.Add(CreateTabsMenu());
         return menu;
+    }
+
+    /// <summary>The settings of the tab strip; most of them only show in dark mode.</summary>
+    private ToolStripMenuItem CreateTabsMenu()
+    {
+        var tabs = new ToolStripMenuItem("Tabs");
+        AddOption("New tab button", true, on => _tabs.ShowNewTabButton = on);
+        AddOption("Close buttons", true, on => _tabs.ShowCloseButtons = on);
+        AddOption("Allow closing the last tab", false, on => _tabs.AllowCloseLastTab = on);
+        AddOption("Select the neighbour after closing", false, on => _tabs.SelectAfterClose = on ? TabCloseSelection.Neighbour : TabCloseSelection.Previous);
+        AddOption("Tabs as wide as their text", false, on =>
+        {
+            _tabs.MinTabWidth = on ? 0 : 160;
+            _tabs.TabPadding = on ? 12 : null;
+        });
+        AddOption("Small tab font", false, on => _tabs.HeaderFontIncrease = on ? -1f : 1.5f);
+        return tabs;
+
+        void AddOption(string text, bool on, Action<bool> apply)
+        {
+            var item = new ToolStripMenuItem(text) { CheckOnClick = true, Checked = on };
+            item.CheckedChanged += (_, _) => apply(item.Checked);
+            tabs.DropDownItems.Add(item);
+        }
     }
 
     /// <summary>The drop-down at the right of the title bar: the zoom of the markdown view.</summary>
@@ -83,20 +118,7 @@ internal sealed class MainForm : TitleBarForm
     private void AddNote()
     {
         var page = new NotePage($"Note {++_noteCount}");
-        _tabs.TabPages.Add(page);
-        _tabs.SelectedTab = page;
-    }
-
-    /// <summary>Closes a tab, but never the last one.</summary>
-    private void CloseTab(TabPage page)
-    {
-        if (_tabs.TabCount <= 1)
-            return;
-
-        _navigator.Remove(page);
-        if (page == _markdownPage)
-            TitleBar!.RightStrip = null;   // its zoom has nothing left to act on
-        page.Dispose();
+        _tabs.AddTab(page);
     }
 
     /// <summary>The colour mode is fixed once the first window exists, so the other one takes a new process.</summary>

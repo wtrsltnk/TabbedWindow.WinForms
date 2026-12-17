@@ -11,7 +11,7 @@ namespace TabbedWindow.WinForms;
 /// <see cref="FlatButtonAppearance.MouseOverBackColor"/> and <see cref="FlatButtonAppearance.MouseDownBackColor"/>
 /// while the mouse is over it or presses it. Enter still clicks the Accept button.
 /// </summary>
-public sealed class FlatButton : Button
+public class FlatButton : Button
 {
     private bool _hover;
     private bool _pressed;
@@ -23,6 +23,9 @@ public sealed class FlatButton : Button
         UseVisualStyleBackColor = false;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
     }
+
+    /// <summary>The font the text is painted in; override it for example for a font with symbols.</summary>
+    protected virtual Font TextFont => Font;
 
     protected override bool ShowFocusCues => false;
 
@@ -37,7 +40,7 @@ public sealed class FlatButton : Button
         using (var brush = new SolidBrush(back))
             pevent.Graphics.FillRectangle(brush, ClientRectangle);
 
-        TextRenderer.DrawText(pevent.Graphics, Text, Font, ClientRectangle, Enabled ? ForeColor : AppPalette.MutedFore, back,
+        TextRenderer.DrawText(pevent.Graphics, Text, TextFont, ClientRectangle, Enabled ? ForeColor : AppPalette.MutedFore, back,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
     }
 

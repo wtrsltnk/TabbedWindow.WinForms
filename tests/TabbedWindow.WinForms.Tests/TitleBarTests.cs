@@ -1,3 +1,5 @@
+using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace TabbedWindow.WinForms.Tests;
@@ -28,5 +30,39 @@ public class TitleBarTests
 
         Assert.That(titleBar.RightStrip, Is.SameAs(strip));
         Assert.That(strip!.Items, Has.Count.EqualTo(2));
+    }
+
+    [TestCase(true, 3)]    // HTSYSMENU
+    [TestCase(false, 2)]   // HTCAPTION: without a system menu the icon drags the window
+    public void HitTest_OnTheIcon_IsTheSystemMenu(bool controlBox, int expected)
+    {
+        using var form = new TestForm { ControlBox = controlBox };
+        _ = form.Handle;
+        var icon = form.Bar.IconBounds;
+
+        Assert.That(form.HitTest(new Point(icon.Left + icon.Width / 2, icon.Top + icon.Height / 2)), Is.EqualTo(expected));
+        Assert.That(form.HitTest(new Point(form.Bar.Width / 2, icon.Top + icon.Height / 2)), Is.EqualTo(2));
+    }
+
+    private sealed class TestForm : TitleBarForm
+    {
+        private const int WM_NCHITTEST = 0x0084;
+
+        public TestForm()
+        {
+            ClientSize = new Size(900, 300);
+            InstallTitleBar(new TitleBarMenuStrip());
+        }
+
+        public TitleBar Bar => TitleBar!;
+
+        public int HitTest(Point client)
+        {
+            var screen = PointToScreen(client);
+            return (int)SendMessage(Handle, WM_NCHITTEST, 0, (screen.Y << 16) | (screen.X & 0xFFFF));
+        }
+
+        [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int message, IntPtr wParam, IntPtr lParam);
     }
 }

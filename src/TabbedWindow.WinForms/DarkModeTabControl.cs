@@ -1,6 +1,10 @@
 using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.Drawing;
+using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace TabbedWindow.WinForms;
@@ -33,14 +37,13 @@ public sealed class DarkModeTabControl : TabControl
     private const int DesignStripMargin = 8;      // left of the first tab, right of the ＋ when scrolling
     private const int DesignTabGap = 3;           // between tab buttons and the other buttons
     private const int DesignCloseArea = 36;       // after the text: room for the ✕
-    private const int DesignMinTabWidth = 160;     // a tab button is never narrower than this
+    private const int DefaultMinTabWidth = 160;
     private const int DesignTabVerticalPadding = 4;
     private const int DesignArrowWidth = 28;
     private const int DesignArrowScrollStep = 120;
     private const int DesignWheelScrollStep = 60;  // per notch
 
-    /// <summary>How many points larger the tab headers are than the content of the tab pages.</summary>
-    private const float HeaderFontIncrease = 1.5f;
+    private const float DefaultHeaderFontIncrease = 1.5f;
 
     private const string GlyphFontFamily = "Segoe MDL2 Assets";
     private const string AddGlyph = "";
@@ -49,6 +52,8 @@ public sealed class DarkModeTabControl : TabControl
     private const string RightGlyph = "";
     /// <summary>Time between two frames of the spinner on a busy tab.</summary>
     private const int SpinnerInterval = 80;
+    /// <summary>How long the mouse rests on a tab before its tooltip appears.</summary>
+    private const int ToolTipDelay = 600;
 
     /// <summary>Runs while a tab is busy and moves its spinner on.</summary>
     private readonly System.Windows.Forms.Timer _spinnerTimer = new() { Interval = SpinnerInterval };
@@ -62,20 +67,153 @@ public sealed class DarkModeTabControl : TabControl
     private int _scroll;
     private Hit _hot = Hit.None;
     private readonly ToolTip _tips = new();
+    private readonly System.Windows.Forms.Timer _tipTimer = new() { Interval = ToolTipDelay };
+
+    /// <summary>The tabs in the order they were last seen, for <see cref="TabCloseSelection.Previous"/>.</summary>
+    private readonly TabHistory _history = new();
+    /// <summary>Tabs that are being asked whether they may close.</summary>
+    private readonly HashSet<TabPage> _closing = [];
+
+    private bool _showNewTabButton = true;
+    private bool _showCloseButtons = true;
+    private bool _allowCloseLastTab;
+    private int _minTabWidth = DefaultMinTabWidth;
+    private int? _tabPadding;
+    private float _headerFontIncrease = DefaultHeaderFontIncrease;
+    private int _headerHeight;
 
     /// <summary>Raised when the user clicks the ＋ button (dark mode only).</summary>
     public event EventHandler? NewTabRequested;
 
     /// <summary>
-    /// Raised when the user clicks the ✕ on a tab button (dark mode only). The control does not
-    /// remove the page itself. The last remaining tab shows no ✕.
+    /// Raised when the user clicks the ✕ on a tab button (dark mode only) or clicks a tab with the middle
+    /// mouse button, also when the tabs show no ✕. The control does not remove the page itself, unless
+    /// <see cref="CloseTabsAutomatically"/> is set.
     /// </summary>
     public event EventHandler<TabCloseRequestedEventArgs>? TabCloseRequested;
+
+    /// <summary>
+    /// Raised after <see cref="CloseTabAsync(TabPage)"/> has removed a tab, just before the page is disposed.
+    /// Not raised for a page the application removes itself.
+    /// </summary>
+    public event EventHandler<TabClosedEventArgs>? TabClosed;
+
+    /// <summary>Raised when <see cref="HeaderHeight"/> has changed, for example with the font or the DPI.</summary>
+    public event EventHandler? HeaderHeightChanged;
+
+    /// <summary>Whether there is a ＋ button after the tabs (dark mode only).</summary>
+    [DefaultValue(true)]
+    public bool ShowNewTabButton
+    {
+        get => _showNewTabButton;
+        set
+        {
+            _showNewTabButton = value;
+            RefreshStrip();
+        }
+    }
+
+    /// <summary>Whether the tabs have a ✕ (dark mode only). The middle mouse button works without it too.</summary>
+    [DefaultValue(true)]
+    public bool ShowCloseButtons
+    {
+        get => _showCloseButtons;
+        set
+        {
+            _showCloseButtons = value;
+            RefreshStrip();
+        }
+    }
+
+    /// <summary>
+    /// Whether the last remaining tab has a ✕ as well, and <see cref="CloseTabsAutomatically"/> may close it.
+    /// </summary>
+    [DefaultValue(false)]
+    public bool AllowCloseLastTab
+    {
+        get => _allowCloseLastTab;
+        set
+        {
+            _allowCloseLastTab = value;
+            RefreshStrip();
+        }
+    }
+
+    /// <summary>
+    /// Whether the control closes a tab itself, with <see cref="CloseTabAsync(TabPage)"/>, after raising
+    /// <see cref="TabCloseRequested"/>.
+    /// </summary>
+    [DefaultValue(false)]
+    public bool CloseTabsAutomatically { get; set; }
+
+    /// <summary>
+    /// The tab to select when the selected one is removed, in whatever way. A <see cref="TabNavigator"/>
+    /// has its own order for the pages removed through it.
+    /// </summary>
+    [DefaultValue(TabCloseSelection.First)]
+    public TabCloseSelection SelectAfterClose { get; set; }
+
+    /// <summary>The minimum width of a tab button, in pixels at 96 dpi (dark mode only).</summary>
+    [DefaultValue(DefaultMinTabWidth)]
+    public int MinTabWidth
+    {
+        get => _minTabWidth;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _minTabWidth = value;
+            RefreshStrip();
+        }
+    }
+
+    /// <summary>
+    /// The space on each side of the text of a tab, in pixels at 96 dpi (dark mode only). The icon and
+    /// the ✕ then only take extra room on tabs that have them. With null, the default, every tab reserves
+    /// room for both. Only visible on tabs wider than <see cref="MinTabWidth"/>.
+    /// </summary>
+    [DefaultValue(null)]
+    public int? TabPadding
+    {
+        get => _tabPadding;
+        set
+        {
+            if (value is { } padding)
+                ArgumentOutOfRangeException.ThrowIfNegative(padding, nameof(value));
+            _tabPadding = value;
+            RefreshStrip();
+        }
+    }
+
+    /// <summary>
+    /// How many points larger the font of the tab buttons is than the font of the window; negative for a
+    /// smaller font.
+    /// </summary>
+    [DefaultValue(DefaultHeaderFontIncrease)]
+    public float HeaderFontIncrease
+    {
+        get => _headerFontIncrease;
+        set
+        {
+            if (!float.IsFinite(value))
+                throw new ArgumentOutOfRangeException(nameof(value));
+            if (_headerFontIncrease == value)
+                return;
+            _headerFontIncrease = value;
+            ApplyFonts();
+            RefreshStrip();
+        }
+    }
+
+    /// <summary>The height of the tab strip in pixels: the pages start below it.</summary>
+    [Browsable(false)]
+    public int HeaderHeight => DarkMode || !IsHandleCreated ? StripHeight : DisplayRectangle.Top;
 
     public DarkModeTabControl()
     {
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
         _spinnerTimer.Tick += (_, _) => AdvanceSpinner();
+        _tipTimer.Tick += (_, _) => ShowTabTip();
+        _headerHeight = HeaderHeight;
 
         // The native buttons are never shown in dark mode, but on a single row the native control
         // adds its own (light) scroll arrows once they overflow. On multiple rows it never does.
@@ -83,9 +221,25 @@ public sealed class DarkModeTabControl : TabControl
             Multiline = true;
     }
 
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            // In dark mode this class shows the tooltips; the native ones belong to the hidden buttons.
+            var parameters = base.CreateParams;
+            if (DarkMode)
+                parameters.Style &= ~TCS_TOOLTIPS;
+            return parameters;
+        }
+    }
+
+    protected override Control.ControlCollection CreateControlsInstance() => new PageCollection(this);
+
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        if (SelectedTab is { } selected)
+            _history.Touch(selected);
         // UserPaint only in dark mode: then we paint the header area; in light mode the native,
         // theme-correct painting is left alone.
         if (DarkMode)
@@ -94,11 +248,12 @@ public sealed class DarkModeTabControl : TabControl
             foreach (TabPage page in TabPages)
                 ApplyPageTheme(page);
         }
+        UpdateHeaderHeight();
     }
 
     /// <summary>
     /// The tab headers use <see cref="Control.Font"/>, which is set slightly larger than the font of
-    /// the window. The tab pages explicitly get the window font, so their content does not grow along.
+    /// the window (<see cref="HeaderFontIncrease"/>). The tab pages explicitly get the window font, so their content does not grow along.
     /// </summary>
     private void ApplyFonts()
     {
@@ -107,7 +262,7 @@ public sealed class DarkModeTabControl : TabControl
             page.Font = content;
 
         var previous = _headerFont;
-        _headerFont = new Font(content.FontFamily, content.SizeInPoints + HeaderFontIncrease, content.Style, GraphicsUnit.Point);
+        _headerFont = new Font(content.FontFamily, Math.Max(1f, content.SizeInPoints + HeaderFontIncrease), content.Style, GraphicsUnit.Point);
         Font = _headerFont;
         previous?.Dispose();
 
@@ -130,12 +285,34 @@ public sealed class DarkModeTabControl : TabControl
         ApplyFonts();
     }
 
+    protected override void OnFontChanged(EventArgs e)
+    {
+        base.OnFontChanged(e);
+        UpdateHeaderHeight();
+    }
+
+    protected override void OnDpiChangedAfterParent(EventArgs e)
+    {
+        base.OnDpiChangedAfterParent(e);
+        UpdateHeaderHeight();
+    }
+
+    private void UpdateHeaderHeight()
+    {
+        var height = HeaderHeight;
+        if (_headerHeight == height)
+            return;
+        _headerHeight = height;
+        HeaderHeightChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
         if (disposing)
         {
             _spinnerTimer.Dispose();
+            _tipTimer.Dispose();
             _tips.Dispose();
             _headerFont?.Dispose();
             _glyphFont?.Dispose();
@@ -149,7 +326,13 @@ public sealed class DarkModeTabControl : TabControl
         if (!_moving)
             base.OnControlAdded(e);
         if (e.Control is TabPage added)
+        {
             added.Font = Parent?.Font ?? DefaultFont;
+            added.TextChanged += Page_Changed;
+            added.EnabledChanged += Page_Changed;
+            if (!_moving)
+                _history.Add(added);
+        }
         // Only once the handle exists: the designer sets UseVisualStyleBackColor after Controls.Add.
         if (DarkMode && IsHandleCreated && e.Control is TabPage page)
             ApplyPageTheme(page);
@@ -165,6 +348,14 @@ public sealed class DarkModeTabControl : TabControl
             if (e.Control == _renamePage)
                 EndRename(commit: false);
         }
+        if (e.Control is TabPage removed)
+        {
+            removed.TextChanged -= Page_Changed;
+            removed.EnabledChanged -= Page_Changed;
+            if (!_moving)
+                _history.Remove(removed);
+        }
+        HideTip();
         _hot = Hit.None;
         if (DarkMode)
             Invalidate();
@@ -183,6 +374,9 @@ public sealed class DarkModeTabControl : TabControl
 
     protected override void OnSelectedIndexChanged(EventArgs e)
     {
+        // First: a handler of the event may close a tab.
+        if (SelectedTab is { } selected)
+            _history.Touch(selected);
         base.OnSelectedIndexChanged(e);
         EndRename(commit: true);
         if (DarkMode)
@@ -200,6 +394,143 @@ public sealed class DarkModeTabControl : TabControl
         {
             ScrollIntoView(SelectedIndex);
             Invalidate();
+        }
+        UpdateHeaderHeight();   // in light mode the native tabs can take another row
+    }
+
+    private void Page_Changed(object? sender, EventArgs e) => InvalidateTab((TabPage)sender!);
+
+    /// <summary>
+    /// Paints the tab button of <paramref name="page"/> again. Call it when its <see cref="IIconTab.IconGlyph"/>
+    /// or <see cref="IBusyTab.IsBusy"/> has changed; the control follows the text and
+    /// <see cref="Control.Enabled"/> of a page by itself.
+    /// </summary>
+    public void InvalidateTab(TabPage page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        // The whole strip: a button that changes width moves the ones after it.
+        if (DarkMode && page.Parent == this)
+            InvalidateStrip();
+    }
+
+    private void InvalidateStrip() => Invalidate(new Rectangle(0, 0, ClientSize.Width, StripHeight));
+
+    /// <summary>After a change of the layout: keeps the selected tab in view and paints again.</summary>
+    private void RefreshStrip()
+    {
+        if (!DarkMode)
+            return;
+        EndRename(commit: true);
+        ScrollIntoView(SelectedIndex);
+        InvalidateStrip();
+    }
+
+    // ---------------------------------------------------------------- adding and closing
+
+    /// <summary>
+    /// Adds a tab at the end. Without <paramref name="select"/> the selection stays as it is and no
+    /// selection event is raised, also for the first tab, which a tab control would select by itself:
+    /// then nothing is selected until the application selects a tab. (A control that is not on the
+    /// screen yet still selects its first tab when it appears.)
+    /// </summary>
+    public void AddTab(TabPage page, bool select = true)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+
+        var hadSelection = SelectedIndex >= 0;
+        TabPages.Add(page);
+        if (select)
+        {
+            SelectedTab = page;
+        }
+        else if (!hadSelection && IsHandleCreated && SelectedTab is { } first)
+        {
+            // Through the native control, as setting SelectedIndex raises the events.
+            _ = SendMessage(Handle, TCM_SETCURSEL, -1, 0);
+            first.Visible = false;
+        }
+    }
+
+    /// <summary>
+    /// Closes a tab: asks the page first if it is an <see cref="ICloseableTab"/>, then removes it, raises
+    /// <see cref="TabClosed"/> and disposes the page. Returns false when the page refuses, is already
+    /// being asked, or is not in this control (any more).
+    /// </summary>
+    public Task<bool> CloseTabAsync(TabPage page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        return CloseTabAsync(page, keepLast: false);
+    }
+
+    private async Task<bool> CloseTabAsync(TabPage page, bool keepLast)
+    {
+        if (!CanClose() || !_closing.Add(page))
+            return false;
+
+        try
+        {
+            if (page is ICloseableTab closeable && !await closeable.RequestCloseAsync())
+                return false;
+            // While it was asked, the window or other tabs may have closed.
+            if (!CanClose())
+                return false;
+            TabPages.Remove(page);
+        }
+        finally
+        {
+            _closing.Remove(page);
+        }
+
+        try
+        {
+            TabClosed?.Invoke(this, new TabClosedEventArgs(page));
+        }
+        finally
+        {
+            page.Dispose();
+        }
+        return true;
+
+        bool CanClose() => !IsDisposed && page.Parent == this && !(keepLast && TabCount <= 1);
+    }
+
+    /// <summary>The user wants to close a tab, with its ✕ or the middle mouse button.</summary>
+    private async void RequestClose(TabPage page)
+    {
+        TabCloseRequested?.Invoke(this, new TabCloseRequestedEventArgs(page));
+        if (CloseTabsAutomatically)
+            await CloseTabAsync(page, keepLast: !AllowCloseLastTab);
+    }
+
+    /// <summary>The tab to select when the selected <paramref name="page"/> goes; null leaves it to the native control.</summary>
+    private TabPage? SuccessorOf(TabPage page)
+    {
+        var index = TabPages.IndexOf(page);
+        return SelectAfterClose switch
+        {
+            TabCloseSelection.Neighbour when index + 1 < TabCount => TabPages[index + 1],
+            TabCloseSelection.Neighbour when index > 0 => TabPages[index - 1],
+            TabCloseSelection.Previous => _history.Pages.FirstOrDefault(other => other != page),
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Selects the successor of the selected tab before that tab is removed, so that no other tab is
+    /// selected in between. Every way to remove a page ends up here, also disposing it.
+    /// </summary>
+    private sealed class PageCollection(DarkModeTabControl owner) : TabControl.ControlCollection(owner)
+    {
+        private readonly DarkModeTabControl _owner = owner;
+
+        public override void Remove(Control? value)
+        {
+            if (value is TabPage page && !_owner._moving && _owner.IsHandleCreated && _owner.SelectedTab == page
+                && _owner.SuccessorOf(page) is { } successor)
+            {
+                _owner.SelectedTab = successor;
+            }
+            base.Remove(value);
         }
     }
 
@@ -238,7 +569,7 @@ public sealed class DarkModeTabControl : TabControl
         var height = StripHeight;
         var gap = LogicalToDeviceUnits(DesignTabGap);
         var margin = LogicalToDeviceUnits(DesignStripMargin);
-        var showsClose = TabCount > 1;
+        var showsClose = ShowCloseButtons && (TabCount > 1 || AllowCloseLastTab);
 
         var widths = new int[TabCount];
         var starts = new int[TabCount];
@@ -246,18 +577,18 @@ public sealed class DarkModeTabControl : TabControl
         for (int i = 0; i < TabCount; i++)
         {
             var text = TextRenderer.MeasureText(TabPages[i].Text, Font, Size.Empty, TextFormatFlags.NoPadding).Width;
-            widths[i] = Math.Max(
-                LogicalToDeviceUnits(DesignMinTabWidth),
-                height + text + LogicalToDeviceUnits(DesignCloseArea));
+            var (before, after) = TextMargins(TabPages[i], height, showsClose);
+            widths[i] = Math.Max(LogicalToDeviceUnits(MinTabWidth), before + text + after);
             starts[i] = total;
             total += widths[i] + (i < TabCount - 1 ? gap : 0);
         }
 
-        var addWidth = height;   // the ＋ button is square
+        var addWidth = ShowNewTabButton ? height : 0;   // the ＋ button is square
+        var addGap = ShowNewTabButton ? gap : 0;
         var left = margin + gap;
 
         Rectangle viewport, add, scrollLeft = Rectangle.Empty, scrollRight = Rectangle.Empty;
-        if (left + total + gap + addWidth + margin <= ClientSize.Width)
+        if (left + total + addGap + addWidth + margin <= ClientSize.Width)
         {
             viewport = new Rectangle(left, 0, total, height);
             add = new Rectangle(left + total + (TabCount > 0 ? gap : 0), 0, addWidth, height);
@@ -267,7 +598,7 @@ public sealed class DarkModeTabControl : TabControl
             var arrow = LogicalToDeviceUnits(DesignArrowWidth);
             scrollLeft = new Rectangle(left, 0, arrow, height);
             add = new Rectangle(ClientSize.Width - margin - addWidth, 0, addWidth, height);
-            scrollRight = new Rectangle(add.Left - gap - arrow, 0, arrow, height);
+            scrollRight = new Rectangle(add.Left - addGap - arrow, 0, arrow, height);
             var viewLeft = scrollLeft.Right + gap;
             viewport = new Rectangle(viewLeft, 0, Math.Max(0, scrollRight.Left - gap - viewLeft), height);
         }
@@ -289,15 +620,29 @@ public sealed class DarkModeTabControl : TabControl
     private static Rectangle CloseBounds(Rectangle tab)
         => new(tab.Right - tab.Height, tab.Top, tab.Height, tab.Height);
 
-    /// <summary>Area for the text of a tab button: after the icon square, before the ✕ area.</summary>
-    private Rectangle TextBounds(Rectangle tab, bool showsClose)
+    /// <summary>The room before and after the text of a tab button, with the icon and the ✕ in it.</summary>
+    private (int Before, int After) TextMargins(TabPage page, int height, bool showsClose)
     {
-        var textLeft = tab.Height;   // past the square of the icon or spinner
-        var closeArea = LogicalToDeviceUnits(DesignCloseArea);
-        if (!showsClose)
-            return tab;   // centred in the whole button
-        return new Rectangle(tab.Left + textLeft, tab.Top, Math.Max(0, tab.Width - textLeft - closeArea), tab.Height);
+        if (TabPadding is not { } design)
+            return (height, LogicalToDeviceUnits(DesignCloseArea));
+
+        var padding = LogicalToDeviceUnits(design);
+        // A page that can be busy keeps room for its spinner, so its tab does not change width all the time.
+        var hasIcon = IsBusy(page) || page is IIconTab { IconGlyph.Length: > 0 } or IBusyTab or ICancellableTab;
+        return (padding + (hasIcon ? height : 0), padding + (showsClose ? height : 0));
     }
+
+    /// <summary>Area for the text of a tab button: after the icon square, before the ✕ area.</summary>
+    private Rectangle TextBounds(TabPage page, Rectangle tab, bool showsClose)
+    {
+        if (!showsClose && TabPadding is null)
+            return tab;   // centred in the whole button
+        var (before, after) = TextMargins(page, tab.Height, showsClose);
+        return new Rectangle(tab.Left + before, tab.Top, Math.Max(0, tab.Width - before - after), tab.Height);
+    }
+
+    /// <summary>Where the tab button at <paramref name="index"/> is, in both modes.</summary>
+    internal Rectangle TabBounds(int index) => DarkMode ? ComputeLayout().Tabs[index] : GetTabRect(index);
 
     /// <summary>The square at the far left of a tab button: the icon of the tab, or the spinner while it is busy.</summary>
     private static Rectangle IconBounds(Rectangle tab) => new(tab.Left, tab.Top, tab.Height, tab.Height);
@@ -325,9 +670,12 @@ public sealed class DarkModeTabControl : TabControl
         g.SmoothingMode = smoothing;
     }
 
+    /// <summary>A disabled page is busy, e.g. a query that runs, and so is one that says so.</summary>
+    private static bool IsBusy(TabPage page) => !page.Enabled || page is IBusyTab { IsBusy: true };
+
     /// <summary>Whether the tab at <paramref name="index"/> is busy with something it can stop.</summary>
     private bool IsCancellable(int index)
-        => TabPages[index] is { Enabled: false } and ICancellableTab { CanCancel: true };
+        => IsBusy(TabPages[index]) && TabPages[index] is ICancellableTab { CanCancel: true };
 
     private Hit HitTest(Point point)
     {
@@ -362,6 +710,7 @@ public sealed class DarkModeTabControl : TabControl
     private void ScrollBy(int delta)
     {
         EndRename(commit: true);
+        HideTip();
         var before = _scroll;
         _scroll += delta;
         ComputeLayout();   // clamps
@@ -386,6 +735,8 @@ public sealed class DarkModeTabControl : TabControl
 
     // ---------------------------------------------------------------- input
 
+    private const int TCS_TOOLTIPS = 0x4000;
+    private const int TCM_SETCURSEL = 0x130C;
     private const int TCM_ADJUSTRECT = 0x1328;
     private const int WM_NCHITTEST = 0x0084;
     private const int WM_LBUTTONDOWN = 0x0201;
@@ -397,6 +748,9 @@ public sealed class DarkModeTabControl : TabControl
     private const int WM_MOUSEHWHEEL = 0x020E;
     private const int WHEEL_DELTA = 120;
     private static readonly IntPtr HTCLIENT = new(1);
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int message, IntPtr wParam, IntPtr lParam);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT
@@ -452,8 +806,9 @@ public sealed class DarkModeTabControl : TabControl
             case WM_MBUTTONUP when PointFromLParam(m.LParam).Y < StripHeight:
             {
                 var hit = HitTest(PointFromLParam(m.LParam));
-                if (hit.Part is Part.Tab or Part.Close)
-                    TabCloseRequested?.Invoke(this, new TabCloseRequestedEventArgs(TabPages[hit.Index]));
+                HideTip();
+                if (hit.Part is Part.Tab or Part.Close or Part.Cancel)
+                    RequestClose(TabPages[hit.Index]);
                 return;
             }
 
@@ -479,6 +834,7 @@ public sealed class DarkModeTabControl : TabControl
     private void OnStripClick(Hit hit)
     {
         EndRename(commit: true);
+        HideTip();
         switch (hit.Part)
         {
             case Part.Tab:
@@ -486,7 +842,7 @@ public sealed class DarkModeTabControl : TabControl
                 BeginDrag(hit.Index);
                 break;
             case Part.Close:
-                TabCloseRequested?.Invoke(this, new TabCloseRequestedEventArgs(TabPages[hit.Index]));
+                RequestClose(TabPages[hit.Index]);
                 break;
             case Part.Cancel when TabPages[hit.Index] is ICancellableTab cancellable:
                 cancellable.Cancel();
@@ -570,6 +926,18 @@ public sealed class DarkModeTabControl : TabControl
         base.OnMouseUp(e);
         if (e.Button == MouseButtons.Left)
             EndDrag();
+
+        // Light mode: the middle button closes a tab (dark mode handles WM_MBUTTONUP itself).
+        if (DarkMode || e.Button != MouseButtons.Middle)
+            return;
+        for (int i = 0; i < TabCount; i++)
+        {
+            if (GetTabRect(i).Contains(e.Location))
+            {
+                RequestClose(TabPages[i]);
+                return;
+            }
+        }
     }
 
     protected override void OnMouseCaptureChanged(EventArgs e)
@@ -654,13 +1022,13 @@ public sealed class DarkModeTabControl : TabControl
             if (moved)
                 ScrollIntoView(index);
             // The dragged tab follows the mouse on every move, not only when it changes place.
-            Invalidate(new Rectangle(0, 0, ClientSize.Width, StripHeight));
+            InvalidateStrip();
         }
     }
 
     private int Middle(int index)
     {
-        var bounds = DarkMode ? ComputeLayout().Tabs[index] : GetTabRect(index);
+        var bounds = TabBounds(index);
         return bounds.Left + bounds.Width / 2;
     }
 
@@ -696,20 +1064,47 @@ public sealed class DarkModeTabControl : TabControl
         if (_hot == hit)
             return;
 
+        // From the text of a tab to its ✕ is still the same tab: its tooltip stays.
+        var sameTab = _hot.Index == hit.Index && _hot.Part is Part.Tab or Part.Close && hit.Part is Part.Tab or Part.Close;
         _hot = hit;
-        Invalidate(new Rectangle(0, 0, ClientSize.Width, StripHeight));
+        InvalidateStrip();
+        if (sameTab)
+            return;
 
-        // The stop button of a busy tab explains itself, just below it. Shown by hand: a tooltip set on
-        // the whole control only appears when the mouse enters the control, and here it is inside already.
+        // Tooltips are shown by hand: one set on the whole control only appears when the mouse enters
+        // the control, and here it is inside already.
+        HideTip();
         if (hit.Part == Part.Cancel && TabPages[hit.Index] is ICancellableTab cancellable)
         {
-            var button = IconBounds(ComputeLayout().Tabs[hit.Index]);
-            _tips.Show(cancellable.CancelText, this, button.Left, button.Bottom + LogicalToDeviceUnits(2));
+            // The stop button of a busy tab explains itself at once, just below it.
+            ShowTip(cancellable.CancelText, hit.Index);
         }
-        else
+        else if (ShowToolTips && hit.Part is Part.Tab or Part.Close)
         {
-            _tips.Hide(this);
+            _tipTimer.Start();
         }
+    }
+
+    /// <summary>The mouse has rested on a tab: shows its <see cref="TabPage.ToolTipText"/>.</summary>
+    private void ShowTabTip()
+    {
+        _tipTimer.Stop();
+        if (_hot.Part is Part.Tab or Part.Close && _hot.Index < TabCount && TabPages[_hot.Index].ToolTipText is { Length: > 0 } text)
+            ShowTip(text, _hot.Index);
+    }
+
+    private void ShowTip(string text, int index)
+    {
+        var layout = ComputeLayout();
+        var tab = layout.Tabs[index];
+        _tips.Show(text, this, Math.Max(tab.Left, layout.Viewport.Left), tab.Bottom + LogicalToDeviceUnits(2));
+    }
+
+    private void HideTip()
+    {
+        _tipTimer.Stop();
+        if (IsHandleCreated)
+            _tips.Hide(this);
     }
 
     // ---------------------------------------------------------------- renaming
@@ -731,8 +1126,8 @@ public sealed class DarkModeTabControl : TabControl
 
         SelectedIndex = index;
         var page = TabPages[index];
-        var tab = DarkMode ? ComputeLayout().Tabs[index] : GetTabRect(index);
-        var text = DarkMode ? TextBounds(tab, ComputeLayout().ShowsClose) : Rectangle.Inflate(tab, -LogicalToDeviceUnits(4), 0);
+        var tab = TabBounds(index);
+        var text = DarkMode ? TextBounds(page, tab, ComputeLayout().ShowsClose) : Rectangle.Inflate(tab, -LogicalToDeviceUnits(4), 0);
 
         var box = new TextBox
         {
@@ -836,7 +1231,8 @@ public sealed class DarkModeTabControl : TabControl
         }
         g.Restore(state);
 
-        PaintButton(g, layout.Add, AddGlyph, _glyphFont, Part.Add, enabled: true);
+        if (ShowNewTabButton)
+            PaintButton(g, layout.Add, AddGlyph, _glyphFont, Part.Add, enabled: true);
         if (layout.Overflows)
         {
             PaintButton(g, layout.ScrollLeft, LeftGlyph, _smallGlyphFont, Part.ScrollLeft, enabled: _scroll > 0);
@@ -856,16 +1252,13 @@ public sealed class DarkModeTabControl : TabControl
     {
         var busy = false;
         foreach (TabPage page in TabPages)
-            busy |= !page.Enabled;
+            busy |= IsBusy(page);
 
         if (!busy)
-        {
-            _spinnerTimer.Stop();
-            return;
-        }
+            _spinnerTimer.Stop();   // painted once more below, without the spinner
 
         _spinnerFrame = (_spinnerFrame + 1) % 1_000_000;
-        Invalidate(new Rectangle(0, 0, ClientSize.Width, StripHeight));
+        InvalidateStrip();
     }
 
     /// <summary>The place where the dragged tab lands when released: an empty, outlined slot.</summary>
@@ -882,10 +1275,11 @@ public sealed class DarkModeTabControl : TabControl
         using (var bg = new SolidBrush(selected ? TabSelected : TabBack))
             g.FillRectangle(bg, rect);
 
-        // A disabled page is busy, e.g. a query that runs: dimmed text and a spinner in a square at
-        // the far left of the button, the mirror image of the ✖ at the far right.
+        // A busy page: dimmed text and a spinner in a square at the far left of the button, the
+        // mirror image of the ✖ at the far right.
         var page = TabPages[index];
-        if (!page.Enabled)
+        var busy = IsBusy(page);
+        if (busy)
         {
             _spinnerTimer.Start();
             var spinner = IconBounds(rect);
@@ -907,9 +1301,12 @@ public sealed class DarkModeTabControl : TabControl
             TextRenderer.DrawText(g, icon, _glyphFont ?? Font, IconBounds(rect), selected ? TabFore : TabInactiveFore,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         }
-        TextRenderer.DrawText(g, page.Text, Font, TextBounds(rect, layout.ShowsClose),
-            !page.Enabled ? AppPalette.MutedFore : selected ? TabFore : TabInactiveFore,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        // With a padding of its own the button is exactly as wide as measured, without room for the
+        // margin that TextRenderer adds.
+        TextRenderer.DrawText(g, page.Text, Font, TextBounds(page, rect, layout.ShowsClose),
+            busy ? AppPalette.MutedFore : selected ? TabFore : TabInactiveFore,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis
+            | (TabPadding is null ? TextFormatFlags.Default : TextFormatFlags.NoPadding));
 
         if (!layout.ShowsClose)
             return;
@@ -937,10 +1334,36 @@ public sealed class DarkModeTabControl : TabControl
     }
 }
 
-/// <summary>Data for <see cref="DarkModeTabControl.TabCloseRequested"/>: the tab whose ✕ was clicked.</summary>
+/// <summary>Data for <see cref="DarkModeTabControl.TabCloseRequested"/>: the tab the user wants to close.</summary>
 public sealed class TabCloseRequestedEventArgs(TabPage page) : EventArgs
 {
     public TabPage Page { get; } = page;
+}
+
+/// <summary>Data for <see cref="DarkModeTabControl.TabClosed"/>: the tab that was closed; it is disposed after the event.</summary>
+public sealed class TabClosedEventArgs(TabPage page) : EventArgs
+{
+    public TabPage Page { get; } = page;
+}
+
+/// <summary>Which tab a <see cref="DarkModeTabControl"/> selects when the selected one is removed.</summary>
+public enum TabCloseSelection
+{
+    /// <summary>The first tab, as a standard <see cref="TabControl"/> does.</summary>
+    First,
+
+    /// <summary>The tab to the right, or the one to the left of the last tab.</summary>
+    Neighbour,
+
+    /// <summary>The tab that was selected before it.</summary>
+    Previous,
+}
+
+/// <summary>A tab page that may refuse to close, for example after asking the user; see <see cref="DarkModeTabControl.CloseTabAsync(TabPage)"/>.</summary>
+public interface ICloseableTab
+{
+    /// <summary>Whether the tab may close now. Called on the UI thread.</summary>
+    Task<bool> RequestCloseAsync();
 }
 
 /// <summary>A tab page whose title the user may change by double-clicking its tab button.</summary>
@@ -953,6 +1376,16 @@ public interface IIconTab
 {
     /// <summary>A character of the font Segoe MDL2 Assets.</summary>
     string IconGlyph { get; }
+}
+
+/// <summary>
+/// A tab page that can be busy while its content stays usable: its tab button then shows a spinner and
+/// dimmed text (dark mode only), as for a page with <c>Enabled = false</c>.
+/// </summary>
+public interface IBusyTab
+{
+    /// <summary>Whether the page is busy; call <see cref="DarkModeTabControl.InvalidateTab"/> when it changes.</summary>
+    bool IsBusy { get; }
 }
 
 /// <summary>A tab page that can stop what keeps it busy; its tab button then offers a stop button over the spinner.</summary>

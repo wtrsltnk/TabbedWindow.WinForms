@@ -112,6 +112,9 @@ public sealed class TitleBar : Control
         }
     }
 
+    /// <summary>Where the window icon is.</summary>
+    internal Rectangle IconBounds => CurrentLayout.Icon;
+
     private void RightStrip_SizeChanged(object? sender, EventArgs e) => PerformLayout();
 
     private ToolStrip? Menu => Controls.OfType<ToolStrip>().FirstOrDefault(strip => strip != RightStrip);

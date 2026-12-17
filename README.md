@@ -2,14 +2,16 @@
 
 Hoofdvenster voor WinForms-apps (.NET 10): het menu staat in een eigen titelbalk, met daaronder een tabbalk zoals in een browser. Volgt de donkere of lichte modus van de app.
 
-- `TitleBarForm`: basisklasse voor het venster, zonder standaardtitelbalk. Slepen, dubbelklikken en formaat wijzigen blijven werken.
+- `TitleBarForm`: basisklasse voor het venster, zonder standaardtitelbalk. Slepen, dubbelklikken, formaat wijzigen en het systeemmenu onder het icoon blijven werken. `RestoreFromMinimized` zet een geminimaliseerd venster terug zoals het was, ook gemaximaliseerd.
 - `TitleBar`: icoon, menu en vensterknoppen. `AddRightDropDown` zet een keuzelijst links van de vensterknoppen; `RightStrip` is de strip waar die in staat, of een eigen strip.
 - `TitleBarMenuStrip` en `AppMenuRenderer`: het menu en zijn kleuren.
-- `DarkModeTabControl`: tabs met sluitknop, ＋-knop, scrollen en verslepen. In lichte modus tekent Windows de tabs en zijn er geen ✕ en ＋.
+- `DarkModeTabControl`: tabs met sluitknop, ＋-knop, scrollen en verslepen. Een klik met de middelste muisknop sluit een tab. In lichte modus tekent Windows de tabs en zijn er geen ✕ en ＋. Zie [Tabs instellen](#tabs-instellen).
 - `IIconTab`: een tabpagina met een icoon links op de tab (donkere modus); de spinner vervangt het zolang de pagina bezig is.
-- `IRenamableTab`: een tabpagina die je met dubbelklikken hernoemt. `ICancellableTab`: een tabpagina met een stopknop zolang hij bezig is (`Enabled = false`).
+- `IBusyTab`: een tabpagina die bezig is (spinner en gedimde tekst) en toch bruikbaar blijft. Een pagina met `Enabled = false` geldt ook als bezig.
+- `ICloseableTab`: een tabpagina die mag weigeren te sluiten, bijvoorbeeld na een vraag aan de gebruiker.
+- `IRenamableTab`: een tabpagina die je met dubbelklikken hernoemt. `ICancellableTab`: een tabpagina met een stopknop zolang hij bezig is.
 - `TabNavigator`: Ctrl+Tab in kijkvolgorde, en na sluiten terug naar de vorige tab.
-- `FlatButton`: een knop zonder rand, ook in donkere modus. Kleuren stel je in via `BackColor` en `FlatAppearance`.
+- `FlatButton`: een knop zonder rand, ook in donkere modus. Kleuren stel je in via `BackColor` en `FlatAppearance`; een afgeleide knop kiest met `TextFont` een ander font.
 - `ChoiceBox`: een keuzelijst in dezelfde stijl, met vrije hoogte. Vul `Items` en lees `SelectedItem`.
 - `BoxSplitter`: een sleepbalk die de hoogte van het vak erboven verandert, voor vakken onder elkaar in een scrollend paneel.
 - `MarkdownView`: alleen-lezen weergave van markdown, met selecteerbare tekst, tabellen, YAML front matter en zoom (Ctrl+muiswiel). Vul `Markdown`; klikken op links en het laden van afbeeldingen regel je zelf via `LinkClicked` en `ImageRequested`.
@@ -75,6 +77,46 @@ public class MainForm : TitleBarForm
         => _navigator.ProcessKey(keyData) || base.ProcessCmdKey(ref msg, keyData);
 }
 ```
+
+### Tabs instellen
+
+| Eigenschap van `DarkModeTabControl` | Standaard | |
+|---|---|---|
+| `ShowNewTabButton` | `true` | de ＋-knop |
+| `ShowCloseButtons` | `true` | de ✕ op de tabs; de middelste muisknop werkt ook zonder |
+| `AllowCloseLastTab` | `false` | ook een ✕ als er maar één tab is |
+| `CloseTabsAutomatically` | `false` | de control sluit een tab zelf, na `TabCloseRequested` |
+| `SelectAfterClose` | `First` | de tab die actief wordt als de actieve verdwijnt: `First`, `Neighbour` of `Previous` |
+| `MinTabWidth` | `160` | minimale breedte, in pixels bij 96 dpi |
+| `TabPadding` | `null` | ruimte links en rechts van de tekst, in pixels bij 96 dpi; `null` houdt op elke tab plaats vrij voor icoon en ✕ |
+| `HeaderFontIncrease` | `1.5` | hoeveel punten het tabfont groter is dan het vensterfont; mag negatief zijn |
+| `ShowToolTips` | `false` | toont `TabPage.ToolTipText` als de muis op een tab staat |
+
+De ✕, de ＋, `MinTabWidth` en `TabPadding` gelden alleen in donkere modus.
+
+- `AddTab(page, select: false)` voegt een tab toe zonder de selectie te wijzigen en zonder selectie-event. Ook de eerste tab wordt dan niet vanzelf actief: activeer er daarna zelf een.
+- `CloseTabAsync(page)` vraagt het eerst aan de pagina (`ICloseableTab`), verwijdert haar, meldt `TabClosed` en ruimt haar op.
+- `InvalidateTab(page)` tekent een tab opnieuw nadat `IconGlyph` of `IsBusy` is veranderd. Titel en `Enabled` volgt de control zelf.
+- `HeaderHeight` is de hoogte van de tabbalk; `HeaderHeightChanged` meldt een wijziging.
+
+Tabs die de control zelf sluit:
+
+```csharp
+var tabs = new DarkModeTabControl
+{
+    Dock = DockStyle.Fill,
+    CloseTabsAutomatically = true,
+    SelectAfterClose = TabCloseSelection.Previous,
+};
+
+public class NotePage : TabPage, ICloseableTab
+{
+    public Task<bool> RequestCloseAsync()
+        => Task.FromResult(MessageBox.Show("Sluiten?", Text, MessageBoxButtons.YesNo) == DialogResult.Yes);
+}
+```
+
+### Titelbalk, markdown en chat
 
 Een keuzelijst rechts in de titelbalk, na `InstallTitleBar`. Het menu wordt bij elke opening opnieuw gevuld:
 

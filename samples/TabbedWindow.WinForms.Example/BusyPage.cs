@@ -7,10 +7,10 @@ using System.Windows.Forms;
 namespace TabbedWindow.WinForms.Example;
 
 /// <summary>
-/// A page that is busy for a while: disabled, which shows a spinner on its tab button. Hovering over
-/// the spinner offers a stop button (<see cref="ICancellableTab"/>).
+/// A page that is busy for a while, which shows a spinner on its tab button: disabled, or still usable
+/// (<see cref="IBusyTab"/>). Hovering over the spinner offers a stop button (<see cref="ICancellableTab"/>).
 /// </summary>
-internal sealed class BusyPage : TabPage, IIconTab, ICancellableTab
+internal sealed class BusyPage : TabPage, IIconTab, IBusyTab, ICancellableTab
 {
     private static readonly TimeSpan Duration = TimeSpan.FromSeconds(10);
 
@@ -21,7 +21,10 @@ internal sealed class BusyPage : TabPage, IIconTab, ICancellableTab
         : base("Busy")
     {
         var start = ControlsPage.CreateButton("Work for 10 seconds");
-        start.Click += async (_, _) => await WorkAsync();
+        start.Click += async (_, _) => await WorkAsync(disable: true);
+
+        var startUsable = ControlsPage.CreateButton("Same, page stays usable");
+        startUsable.Click += async (_, _) => await WorkAsync(disable: false);
 
         var nextSpinner = ControlsPage.CreateButton("Next spinner");
         nextSpinner.Click += (_, _) => Spinner.NextSpinner();
@@ -38,6 +41,7 @@ internal sealed class BusyPage : TabPage, IIconTab, ICancellableTab
         [
             new Label { Text = "While it works, hover over the spinner on the tab to stop it.", AutoSize = true, Margin = new Padding(3, 0, 3, 8) },
             start,
+            startUsable,
             _status,
             new Label { Text = "Another animation for the next time:", AutoSize = true, Margin = new Padding(3, 0, 3, 8) },
             nextSpinner,
@@ -47,17 +51,23 @@ internal sealed class BusyPage : TabPage, IIconTab, ICancellableTab
 
     public string IconGlyph => "";   // stopwatch
 
+    public bool IsBusy => _work != null;
+
     public bool CanCancel => _work is { IsCancellationRequested: false };
 
     public string CancelText => "Stop working";
 
     public void Cancel() => _work?.Cancel();
 
-    private async Task WorkAsync()
+    private async Task WorkAsync(bool disable)
     {
+        if (IsBusy)
+            return;
+
         using var work = new CancellationTokenSource();
         _work = work;
-        SetBusy(true);
+        Enabled = !disable;
+        UpdateTab();
         _status.Text = "Working…";
 
         string result;
@@ -76,14 +86,11 @@ internal sealed class BusyPage : TabPage, IIconTab, ICancellableTab
             return;   // closed while it worked
 
         _status.Text = result;
-        SetBusy(false);
+        Enabled = true;
+        UpdateTab();
     }
 
-    private void SetBusy(bool busy)
-    {
-        Enabled = !busy;
-        Parent?.Invalidate();   // the tab button
-    }
+    private void UpdateTab() => (Parent as DarkModeTabControl)?.InvalidateTab(this);
 
     protected override void Dispose(bool disposing)
     {
