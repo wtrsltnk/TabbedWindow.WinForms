@@ -40,6 +40,8 @@ internal sealed class MainForm : TitleBarForm
         MainMenuStrip = menu;
         InstallTitleBar(menu);   // after the other controls
         InstallZoomSelector();
+        TitleBar!.ShowSettingsButton = true;
+        TitleBar.SettingsRequested += (_, _) => MessageBox.Show(this, "An app opens its settings here.", "Settings");
 
         _navigator = new TabNavigator(_tabs);   // Ctrl+Tab
         FormClosed += (_, _) => _navigator.Dispose();

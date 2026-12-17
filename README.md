@@ -3,7 +3,7 @@
 Hoofdvenster voor WinForms-apps (.NET 10): het menu staat in een eigen titelbalk, met daaronder een tabbalk zoals in een browser. Volgt de donkere of lichte modus van de app.
 
 - `TitleBarForm`: basisklasse voor het venster, zonder standaardtitelbalk. Slepen, dubbelklikken, formaat wijzigen en het systeemmenu onder het icoon blijven werken. `RestoreFromMinimized` zet een geminimaliseerd venster terug zoals het was, ook gemaximaliseerd.
-- `TitleBar`: icoon, menu en vensterknoppen. `AddRightDropDown` zet een keuzelijst links van de vensterknoppen; `RightStrip` is de strip waar die in staat, of een eigen strip.
+- `TitleBar`: icoon, menu en vensterknoppen. `AddRightDropDown` zet een keuzelijst links van de vensterknoppen; `RightStrip` is de strip waar die in staat, of een eigen strip. `ShowSettingsButton` zet een tandwiel naast de minimaliseerknop.
 - `TitleBarMenuStrip` en `AppMenuRenderer`: het menu en zijn kleuren.
 - `DarkModeTabControl`: tabs met sluitknop, ＋-knop, scrollen en verslepen. Een klik met de middelste muisknop sluit een tab. In lichte modus tekent Windows de tabs en zijn er geen ✕ en ＋. Zie [Tabs instellen](#tabs-instellen).
 - `IIconTab`: een tabpagina met een icoon links op de tab (donkere modus); de spinner vervangt het zolang de pagina bezig is.
@@ -127,6 +127,13 @@ button = TitleBar!.AddRightDropDown("Geen", items =>
     foreach (var name in new[] { "Geen", "Test", "Productie" })
         items.Add(name, null, (_, _) => button.Text = name);
 });
+```
+
+Een knop voor de instellingen, links van de minimaliseerknop. Het tandwiel ziet er in elke app hetzelfde uit; wat een klik doet, bepaalt de app:
+
+```csharp
+TitleBar!.ShowSettingsButton = true;
+TitleBar.SettingsRequested += (_, _) => OpenSettings();
 ```
 
 Markdown in een tab:

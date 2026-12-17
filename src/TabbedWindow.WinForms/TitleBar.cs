@@ -7,7 +7,7 @@ namespace TabbedWindow.WinForms;
 
 /// <summary>
 /// Custom title bar for the main window: window icon, the menu strip (as a child) and the minimize,
-/// maximize and close buttons. The window removes the standard caption (see <see cref="TitleBarForm"/>);
+/// maximize and close buttons, with an optional settings button before them. The window removes the standard caption (see <see cref="TitleBarForm"/>);
 /// dragging and double-clicking work because this control returns <c>HTTRANSPARENT</c> outside the
 /// buttons.
 /// </summary>
@@ -15,7 +15,9 @@ public sealed class TitleBar : Control
 {
     private const string GlyphFontFamily = "Segoe MDL2 Assets";
     private const float DesignGlyphSize = 10f;
+    private const float DesignSettingsGlyphSize = 14f;   // a gear needs more pixels than the lines of the others
 
+    private const char SettingsGlyph = (char)0xE713;
     private const char MinimizeGlyph = (char)0xE921;
     private const char MaximizeGlyph = (char)0xE922;
     private const char RestoreGlyph = (char)0xE923;
@@ -23,6 +25,8 @@ public sealed class TitleBar : Control
 
     private Form? _window;   // owned by the window, not by us
     private Font? _glyphFont;
+    private Font? _settingsGlyphFont;
+    private bool _showSettingsButton;
     private Bitmap? _icon;
     private ToolStrip? _rightStrip;
     private CaptionButton _hot;
@@ -41,6 +45,28 @@ public sealed class TitleBar : Control
         ForeColor = AppPalette.WindowFore;
         Dock = DockStyle.Top;
         Height = TitleBarLayout.Height(DeviceDpi);
+    }
+
+    /// <summary>Raised when the user clicks the settings button; see <see cref="ShowSettingsButton"/>.</summary>
+    public event EventHandler? SettingsRequested;
+
+    /// <summary>
+    /// Whether there is a settings button (a gear) just left of the minimize button, which looks the same
+    /// in every application. A click raises <see cref="SettingsRequested"/>.
+    /// </summary>
+    [System.ComponentModel.DefaultValue(false)]
+    public bool ShowSettingsButton
+    {
+        get => _showSettingsButton;
+        set
+        {
+            if (_showSettingsButton == value)
+                return;
+
+            _showSettingsButton = value;
+            PerformLayout();   // the right strip makes way
+            Invalidate();
+        }
     }
 
     /// <summary>
@@ -115,12 +141,14 @@ public sealed class TitleBar : Control
     /// <summary>Where the window icon is.</summary>
     internal Rectangle IconBounds => CurrentLayout.Icon;
 
+    internal Rectangle BoundsOf(CaptionButton button) => CurrentLayout.BoundsOf(button);
+
     private void RightStrip_SizeChanged(object? sender, EventArgs e) => PerformLayout();
 
     private ToolStrip? Menu => Controls.OfType<ToolStrip>().FirstOrDefault(strip => strip != RightStrip);
 
     private TitleBarLayout CurrentLayout
-        => TitleBarLayout.Compute(ClientSize, DeviceDpi, Menu?.Height ?? 0, RightStrip?.Size ?? Size.Empty);
+        => TitleBarLayout.Compute(ClientSize, DeviceDpi, Menu?.Height ?? 0, RightStrip?.Size ?? Size.Empty, ShowSettingsButton);
 
     protected override void Dispose(bool disposing)
     {
@@ -128,6 +156,7 @@ public sealed class TitleBar : Control
         {
             DetachWindow();
             _glyphFont?.Dispose();
+            _settingsGlyphFont?.Dispose();
             _icon?.Dispose();
         }
 
@@ -233,6 +262,8 @@ public sealed class TitleBar : Control
 
         var maximizeGlyph = _window?.WindowState == FormWindowState.Maximized ? RestoreGlyph : MaximizeGlyph;
 
+        if (ShowSettingsButton)
+            PaintButton(e.Graphics, layout, CaptionButton.Settings, SettingsGlyph);
         PaintButton(e.Graphics, layout, CaptionButton.Minimize, MinimizeGlyph);
         PaintButton(e.Graphics, layout, CaptionButton.Maximize, maximizeGlyph);
         PaintButton(e.Graphics, layout, CaptionButton.Close, CloseGlyph);
@@ -268,7 +299,7 @@ public sealed class TitleBar : Control
         TextRenderer.DrawText(
             graphics,
             glyph.ToString(),
-            GetGlyphFont(),
+            button == CaptionButton.Settings ? GetSettingsGlyphFont() : GetGlyphFont(),
             bounds,
             glyphColor,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
@@ -288,6 +319,12 @@ public sealed class TitleBar : Control
 
     private void Execute(CaptionButton button)
     {
+        if (button == CaptionButton.Settings)
+        {
+            SettingsRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
         if (_window == null)
             return;
 
@@ -310,6 +347,9 @@ public sealed class TitleBar : Control
     private Font GetGlyphFont()
         => _glyphFont ??= new Font(GlyphFontFamily, DesignGlyphSize * DeviceDpi / 96f, GraphicsUnit.Pixel);
 
+    private Font GetSettingsGlyphFont()
+        => _settingsGlyphFont ??= new Font(GlyphFontFamily, DesignSettingsGlyphSize * DeviceDpi / 96f, GraphicsUnit.Pixel);
+
     private Bitmap? GetIcon()
     {
         if (_icon == null && _window?.Icon is { } windowIcon)
@@ -325,6 +365,9 @@ public sealed class TitleBar : Control
     {
         _glyphFont?.Dispose();
         _glyphFont = null;
+
+        _settingsGlyphFont?.Dispose();
+        _settingsGlyphFont = null;
 
         _icon?.Dispose();
         _icon = null;

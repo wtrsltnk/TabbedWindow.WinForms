@@ -5,6 +5,7 @@ namespace TabbedWindow.WinForms;
 internal enum CaptionButton
 {
     None,
+    Settings,
     Minimize,
     Maximize,
     Close,
@@ -12,12 +13,13 @@ internal enum CaptionButton
 
 /// <summary>
 /// Layout of the title bar: icon on the left, menu next to it, an optional strip on the right just
-/// left of the three window buttons. Sizes in 96-dpi pixels.
+/// left of the window buttons: an optional settings button and the standard three. Sizes in 96-dpi pixels.
 /// </summary>
 internal sealed record TitleBarLayout(
     Rectangle Icon,
     Point MenuLocation,
     Point RightStripLocation,
+    Rectangle Settings,
     Rectangle Minimize,
     Rectangle Maximize,
     Rectangle Close)
@@ -33,7 +35,7 @@ internal sealed record TitleBarLayout(
 
     public static int Height(int dpi) => Scale(DesignHeight, dpi);
 
-    public static TitleBarLayout Compute(Size client, int dpi, int menuHeight, Size rightStrip)
+    public static TitleBarLayout Compute(Size client, int dpi, int menuHeight, Size rightStrip, bool showSettings)
     {
         var buttonWidth = Scale(DesignButtonWidth, dpi);
         var iconSize = Scale(DesignIconSize, dpi);
@@ -46,22 +48,27 @@ internal sealed record TitleBarLayout(
         var maximize = close with { X = close.X - buttonWidth };
         var minimize = maximize with { X = maximize.X - buttonWidth };
 
+        // Without the button an empty area at the same edge, so the strip takes its place.
+        var settings = showSettings ? minimize with { X = minimize.X - buttonWidth } : minimize with { Width = 0 };
+
         var right = new Point(
-            minimize.Left - Scale(DesignRightStripGap, dpi) - rightStrip.Width,
+            settings.Left - Scale(DesignRightStripGap, dpi) - rightStrip.Width,
             (client.Height - rightStrip.Height) / 2);
 
-        return new TitleBarLayout(icon, menu, right, minimize, maximize, close);
+        return new TitleBarLayout(icon, menu, right, settings, minimize, maximize, close);
     }
 
     public CaptionButton ButtonAt(Point point)
     {
         if (Close.Contains(point)) return CaptionButton.Close;
         if (Maximize.Contains(point)) return CaptionButton.Maximize;
-        return Minimize.Contains(point) ? CaptionButton.Minimize : CaptionButton.None;
+        if (Minimize.Contains(point)) return CaptionButton.Minimize;
+        return Settings.Contains(point) ? CaptionButton.Settings : CaptionButton.None;
     }
 
     public Rectangle BoundsOf(CaptionButton button) => button switch
     {
+        CaptionButton.Settings => Settings,
         CaptionButton.Minimize => Minimize,
         CaptionButton.Maximize => Maximize,
         CaptionButton.Close => Close,

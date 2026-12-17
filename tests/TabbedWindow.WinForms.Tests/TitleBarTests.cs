@@ -32,6 +32,31 @@ public class TitleBarTests
         Assert.That(strip!.Items, Has.Count.EqualTo(2));
     }
 
+    [Test]
+    public void SettingsButton_IsLeftOfMinimize_AndMovesTheRightStrip()
+    {
+        using var form = new TestForm();
+        _ = form.Handle;
+        _ = form.Bar.Handle;
+        form.Bar.AddRightDropDown("A", items => items.Add("One"));
+        var strip = form.Bar.RightStrip!;
+        var stripRight = strip.Right;
+        var minimize = form.Bar.BoundsOf(CaptionButton.Minimize);
+        var clicks = 0;
+        form.Bar.SettingsRequested += (_, _) => clicks++;
+
+        form.ClickBar(new Point(minimize.Left - minimize.Width / 2, minimize.Height / 2));
+        Assert.That(clicks, Is.Zero);
+
+        form.Bar.ShowSettingsButton = true;
+        var settings = form.Bar.BoundsOf(CaptionButton.Settings);
+        Assert.That(settings, Is.EqualTo(minimize with { X = minimize.X - minimize.Width }));
+        Assert.That(strip.Right, Is.EqualTo(stripRight - settings.Width));
+
+        form.ClickBar(new Point(settings.Left + settings.Width / 2, settings.Height / 2));
+        Assert.That(clicks, Is.EqualTo(1));
+    }
+
     [TestCase(true, 3)]    // HTSYSMENU
     [TestCase(false, 2)]   // HTCAPTION: without a system menu the icon drags the window
     public void HitTest_OnTheIcon_IsTheSystemMenu(bool controlBox, int expected)
@@ -60,6 +85,14 @@ public class TitleBarTests
         {
             var screen = PointToScreen(client);
             return (int)SendMessage(Handle, WM_NCHITTEST, 0, (screen.Y << 16) | (screen.X & 0xFFFF));
+        }
+
+        /// <summary>Clicks in the title bar.</summary>
+        public void ClickBar(Point point)
+        {
+            const int WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202;
+            SendMessage(Bar.Handle, WM_LBUTTONDOWN, 1, (point.Y << 16) | point.X);
+            SendMessage(Bar.Handle, WM_LBUTTONUP, 0, (point.Y << 16) | point.X);
         }
 
         [DllImport("user32.dll", EntryPoint = "SendMessageW")]
