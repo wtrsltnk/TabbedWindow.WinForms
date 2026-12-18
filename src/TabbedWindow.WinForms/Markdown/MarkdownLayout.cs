@@ -43,6 +43,7 @@ internal static class MarkdownLayout
         private int _indent;
         private int _baseLineHeight;
         private int _lineHeight;
+        private int _leading;   // extra height of every line of the block, half above and half below the text
         private int _lineStart;
         private bool _lineHasContent;
         private int _widest;
@@ -164,7 +165,7 @@ internal static class MarkdownLayout
 
             if (previous is ListItemBlock && next is ListItemBlock)
             {
-                return 0;
+                return _metrics.ListItemSpacing;
             }
 
             return _metrics.ParagraphSpacing;
@@ -173,12 +174,10 @@ internal static class MarkdownLayout
         private void EmitTextBlock(
             IReadOnlyList<MarkdownInline> inlines, LayoutFontRole role, int left, int hangingIndent)
         {
-            BeginBlockLine(left, hangingIndent, _measurer.LineHeight(_fonts.Get(role, MarkdownStyle.None)));
+            int lineHeight = _measurer.LineHeight(_fonts.Get(role, MarkdownStyle.None));
+            BeginBlockLine(left, hangingIndent, lineHeight, role == LayoutFontRole.Body ? LeadingOf(lineHeight) : 0);
 
-            foreach (MarkdownInline inline in inlines)
-            {
-                EmitInline(inline, role);
-            }
+            EmitInlines(inlines, role);
 
             FlushLine();
         }
@@ -186,25 +185,34 @@ internal static class MarkdownLayout
         private void EmitListItem(ListItemBlock item)
         {
             int left = Pad + (item.Depth * _metrics.ListIndent);
-            string marker = item.Ordered ? item.Number + ". " : "- ";
+            string marker = item.Ordered ? item.Number + ". " : "\u2022 ";
 
             Font markerFont = _fonts.Get(LayoutFontRole.ListMarker, MarkdownStyle.None);
             int markerWidth = _measurer.Measure(marker, markerFont).Width;
             int lineHeight = _measurer.LineHeight(_fonts.Get(LayoutFontRole.Body, MarkdownStyle.None));
 
-            BeginBlockLine(left, left + markerWidth, lineHeight);
-            Append(marker, markerWidth, LayoutFontRole.ListMarker, MarkdownStyle.None, null);
+            // The marker stands right before the text, so the numbers of a list line up at the right.
+            // One that is wider than the indent pushes the text further.
+            int gap = _metrics.ListIndent / 5;
+            int textLeft = left + Math.Max(_metrics.ListIndent, markerWidth + gap);
 
-            foreach (MarkdownInline inline in item.Inlines)
-            {
-                EmitInline(inline, LayoutFontRole.Body);
-            }
+            BeginBlockLine(textLeft - gap - markerWidth, textLeft, lineHeight, LeadingOf(lineHeight));
+            Append(marker, markerWidth, LayoutFontRole.ListMarker, MarkdownStyle.None, null);
+            FlushRun();
+            _x = textLeft;
+            _lineHasContent = false;   // the first word stays next to its marker, however long
+
+            EmitInlines(item.Inlines, LayoutFontRole.Body);
 
             FlushLine();
         }
 
-        private void BeginBlockLine(int left, int hangingIndent, int lineHeight)
+        private int LeadingOf(int lineHeight)
+            => Math.Max(0, (int)Math.Round(lineHeight * (_metrics.LineSpacing - 1f)));
+
+        private void BeginBlockLine(int left, int hangingIndent, int lineHeight, int leading = 0)
         {
+            _leading = leading;
             _indent = hangingIndent;
             _baseLineHeight = lineHeight;
             _x = left;
@@ -214,7 +222,52 @@ internal static class MarkdownLayout
             _runs.Clear();
         }
 
-        private void EmitInline(MarkdownInline inline, LayoutFontRole role)
+        private void EmitInlines(IReadOnlyList<MarkdownInline> inlines, LayoutFontRole role)
+        {
+            for (int i = 0; i < inlines.Count; i++)
+            {
+                EmitInline(inlines[i], role, AttachedWidth(inlines, i + 1, role));
+            }
+        }
+
+        /// <summary>
+        /// The width of what follows without a space in between, from the inline at <paramref name="next"/> on,
+        /// such as the comma after a word in bold: a line cannot break before it.
+        /// </summary>
+        private int AttachedWidth(IReadOnlyList<MarkdownInline> inlines, int next, LayoutFontRole role)
+        {
+            int width = 0;
+            for (int i = next; i < inlines.Count; i++)
+            {
+                (string? text, MarkdownStyle style) = inlines[i] switch
+                {
+                    TextInline plain => (plain.Text, plain.Style),
+                    LinkInline link => (link.Text, link.Style),
+                    _ => (null, MarkdownStyle.None),
+                };
+
+                if (text == null)
+                {
+                    break;
+                }
+
+                int space = text.IndexOf(' ');
+                string attached = space < 0 ? text : text.Substring(0, space);
+                if (attached.Length > 0)
+                {
+                    width += _measurer.Measure(attached, _fonts.Get(role, style | _extraStyle)).Width;
+                }
+
+                if (space >= 0)
+                {
+                    break;
+                }
+            }
+
+            return width;
+        }
+
+        private void EmitInline(MarkdownInline inline, LayoutFontRole role, int attachedWidth)
         {
             switch (inline)
             {
@@ -224,11 +277,11 @@ internal static class MarkdownLayout
                     break;
 
                 case TextInline text:
-                    EmitWords(text.Text, role, text.Style, null);
+                    EmitWords(text.Text, role, text.Style, null, attachedWidth);
                     break;
 
                 case LinkInline link:
-                    EmitWords(link.Text, role, link.Style, link.Target ?? string.Empty);
+                    EmitWords(link.Text, role, link.Style, link.Target ?? string.Empty, attachedWidth);
                     break;
 
                 case ImageInline image:
@@ -697,7 +750,8 @@ internal static class MarkdownLayout
             return new Size(maxWidth, height);
         }
 
-        private void EmitWords(string text, LayoutFontRole role, MarkdownStyle style, string? link)
+        // attachedWidth: see AttachedWidth; has to fit on the line with the last word.
+        private void EmitWords(string text, LayoutFontRole role, MarkdownStyle style, string? link, int attachedWidth)
         {
             if (string.IsNullOrEmpty(text))
             {
@@ -706,13 +760,25 @@ internal static class MarkdownLayout
 
             style |= _extraStyle;
             Font font = _fonts.Get(role, style);
+            int end = 0;
             foreach (string token in Tokenize(text))
             {
+                end += token.Length;
                 string word = token.TrimStart(' ');
-                bool breakable = word.Length > 0 && word.Length != token.Length;
                 int tokenWidth = _measurer.Measure(token, font).Width;
 
-                if (breakable && _lineHasContent && _x + tokenWidth > _right)
+                if (word.Length == 0)
+                {
+                    // Spaces at the end, before another style: they never make the line wider than it may be.
+                    Append(token, Math.Clamp(_right - _x, 0, tokenWidth), role, style, link);
+                    continue;
+                }
+
+                // The space can also be the last character of the text before this one, in another style.
+                bool breakable = word.Length != token.Length || (_text.Length > 0 && _text[_text.Length - 1] == ' ');
+                int needed = tokenWidth + (end == text.Length ? attachedWidth : 0);
+
+                if (breakable && _lineHasContent && _x + needed > _right)
                 {
                     _text.Append(token, 0, token.Length - word.Length);
                     NextLine();
@@ -826,30 +892,29 @@ internal static class MarkdownLayout
             }
 
             int right = 0;
+            int top = _y + (_leading / 2);
             for (int i = 0; i < _runs.Count; i++)
             {
                 LayoutRun run = _runs[i];
 
-                if (run.ImageSrc == null)
+                _runs[i] = run with
                 {
-                    _runs[i] = run with
-                    {
-                        Bounds = new Rectangle(run.Bounds.X, _y, run.Bounds.Width, _lineHeight),
-                    };
-                }
+                    Bounds = new Rectangle(
+                        run.Bounds.X, top, run.Bounds.Width, run.ImageSrc == null ? _lineHeight : run.Bounds.Height),
+                };
 
                 right = Math.Max(right, _runs[i].Bounds.Right);
             }
 
             int left = _runs.Count > 0 ? _runs[0].Bounds.X : _indent;
             _target.Add(new LineBox(
-                new Rectangle(left, _y, Math.Max(0, right - left), _lineHeight),
+                new Rectangle(left, _y, Math.Max(0, right - left), _lineHeight + _leading),
                 _runs.ToArray(),
                 _lineStart,
                 _text.Length - _lineStart));
 
             _widest = Math.Max(_widest, right);
-            _y += _lineHeight;
+            _y += _lineHeight + _leading;
         }
     }
 }

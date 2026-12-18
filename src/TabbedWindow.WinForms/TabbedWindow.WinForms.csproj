@@ -13,7 +13,7 @@
 	<PropertyGroup>
 		<PackageId>TabbedWindow.WinForms</PackageId>
 		<!-- For local builds; a release takes its version from the git tag. -->
-		<Version>1.3.0</Version>
+		<Version>1.4.0</Version>
 		<Authors>Wouter Saaltink</Authors>
 		<Description>WinForms main window with the menu in a custom title bar and a browser-like tab strip, a read-only markdown view and a chat input, in dark and light mode.</Description>
 		<PackageTags>winforms;titlebar;tabs;darkmode;markdown;chat</PackageTags>

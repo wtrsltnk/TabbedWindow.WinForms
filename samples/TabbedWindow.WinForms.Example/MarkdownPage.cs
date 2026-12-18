@@ -22,9 +22,17 @@ internal sealed class MarkdownPage : TabPage, IIconTab, IPinnedTab
 
         Some **bold**, *italic* and `inline code`, and a [link](https://github.com/wtrsltnk/TabbedWindow.WinForms).
 
+        A long paragraph shows how the text reads when it wraps over several lines. The view breaks the lines at the width of the window, so they change when you resize it, and again when you zoom in or out. The space between the lines comes from the font and from `LineSpacing`: a little extra helps the eye to find the start of the next line, but with too much the paragraph falls apart into loose lines. The length of a line matters as well. Around seventy to ninety characters reads comfortably; on a wide screen it is better to limit the width of the view than to let the text run from one edge to the other. Words in **bold**, in *italic* or in `code` keep the same line height, so the paragraph stays even from the first line to the last.
+
         - Select text with the mouse and copy it with Ctrl+C
         - Zoom with Ctrl+mouse wheel, or with the drop-down in the title bar
         - Right-click for the menu
+          - This item is one level deeper
+
+        ### Steps
+
+        1. The first step
+        2. The second step
 
         ## Table
 
@@ -84,7 +92,25 @@ internal sealed class MarkdownPage : TabPage, IIconTab, IPinnedTab
         Controls.Add(source);
     }
 
-    public MarkdownView View { get; } = new() { Dock = DockStyle.Fill };
+    public MarkdownView View { get; } = new()
+    {
+        Dock = DockStyle.Fill,
+        Fluid = false,   // the Markdown menu switches it
+        Font = new Font("Segoe UI", 11F),
+        Metrics = new MarkdownViewMetrics
+        {
+            ContentPadding = 24,
+            ParagraphSpacing = 14,
+            HeadingSpacing = 20,
+            ListIndent = 28,
+            ListItemSpacing = 4,
+            LineSpacing = 1.1f,
+            TableCellPadding = 8,
+            CodeBlockPadding = 12,
+            HeadingScales = [2.5f, 1.8f, 1.2f],
+            HeadingFonts = [new("Segoe UI Light", Bold: false), new("Segoe UI Light", Bold: false), new("Segoe UI Semibold", Bold: false)],
+        },
+    };
 
     public string IconGlyph => "";   // document
 

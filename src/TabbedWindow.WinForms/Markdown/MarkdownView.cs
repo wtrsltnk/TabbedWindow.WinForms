@@ -47,6 +47,7 @@ public sealed class MarkdownView : Control
     private string _markdown = string.Empty;
     private string _codeFontFamily = DefaultCodeFontFamily;
     private float _zoom = MarkdownZoom.Default;
+    private bool _fluid = true;
     private bool _layoutDirty = true;
     private bool _updatingScrollBars;
 
@@ -146,6 +147,28 @@ public sealed class MarkdownView : Control
         }
     }
 
+    /// <summary>
+    /// Whether the text uses the full width of the view. Off, it gets no wider than
+    /// <see cref="MarkdownViewMetrics.ContainerWidth"/> and stands in the middle, so its lines stay
+    /// readable in a wide window: "container-fluid" and "container" in Bootstrap. The scroll bar stays
+    /// at the edge of the view either way.
+    /// </summary>
+    [DefaultValue(true)]
+    public bool Fluid
+    {
+        get => _fluid;
+        set
+        {
+            if (_fluid == value)
+            {
+                return;
+            }
+
+            _fluid = value;
+            InvalidateLayout();
+        }
+    }
+
     [DefaultValue(MarkdownZoom.Default)]
     public float Zoom
     {
@@ -237,9 +260,15 @@ public sealed class MarkdownView : Control
         Math.Max(0, ClientSize.Width - (_verticalScroll.Visible ? _verticalScroll.Width : 0)),
         Math.Max(0, ClientSize.Height - (_horizontalScroll.Visible ? _horizontalScroll.Height : 0)));
 
+    /// <summary>The point of the content at the top left of the view; left of the content when that stands in the middle.</summary>
     private Point ScrollOffset => new Point(
-        _horizontalScroll.Visible ? _horizontalScroll.Value : 0,
+        _horizontalScroll.Visible ? _horizontalScroll.Value : -ContentLeft,
         _verticalScroll.Visible ? _verticalScroll.Value : 0);
+
+    /// <summary>The space left of a container; content that is wider than it, such as a long line of code, takes from that space.</summary>
+    internal int ContentLeft => _fluid
+        ? 0
+        : Math.Max(0, (Viewport.Width - Math.Max(ScaledMetrics.ContainerWidth, _layout.ContentSize.Width)) / 2);
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -576,7 +605,7 @@ public sealed class MarkdownView : Control
 
     private MarkdownLayoutResult Compute(int width, MarkdownViewMetrics metrics)
     {
-        width = Math.Max(1, width);
+        width = Math.Max(1, _fluid ? width : Math.Min(width, metrics.ContainerWidth));
 
         if (_layoutsByWidth.TryGetValue(width, out var cached))
         {

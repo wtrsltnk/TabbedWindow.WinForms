@@ -72,6 +72,7 @@ internal sealed class MainForm : TitleBarForm
         var menu = new TitleBarMenuStrip();
         menu.Items.Add(file);
         menu.Items.Add(CreateTabsMenu());
+        menu.Items.Add(CreateMarkdownMenu());
         return menu;
     }
 
@@ -100,6 +101,17 @@ internal sealed class MainForm : TitleBarForm
             item.CheckedChanged += (_, _) => apply(item.Checked);
             tabs.DropDownItems.Add(item);
         }
+    }
+
+    private ToolStripMenuItem CreateMarkdownMenu()
+    {
+        var view = _markdownPage.View;
+        var fluid = new ToolStripMenuItem("Full width") { CheckOnClick = true, Checked = view.Fluid };
+        fluid.CheckedChanged += (_, _) => view.Fluid = fluid.Checked;
+
+        var markdown = new ToolStripMenuItem("Markdown");
+        markdown.DropDownItems.Add(fluid);
+        return markdown;
     }
 
     /// <summary>The drop-down at the right of the title bar: the zoom of the markdown view.</summary>

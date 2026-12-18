@@ -148,6 +148,26 @@ view.LinkClicked += (_, e) => MessageBox.Show(e.Target);
 page.Controls.Add(view);
 ```
 
+Lettertype en witruimte stel je in via `Font`, `CodeFontFamily` en `Metrics` (maten in pixels bij 96 dpi). Bijvoorbeeld ruimer, met grote dunne koppen; niveaus zonder eigen waarde volgen de laatste:
+
+```csharp
+view.Font = new Font("Segoe UI", 11F);
+view.Metrics = new MarkdownViewMetrics
+{
+    LineSpacing = 1.1f,     // regelafstand, als factor; niet voor koppen en codeblokken
+    ListItemSpacing = 4,     // ruimte tussen twee punten van een opsomming
+    ListIndent = 28,
+    HeadingScales = [2.5f, 1.8f, 1.2f],
+    HeadingFonts = [new("Segoe UI Light", Bold: false), new("Segoe UI Light", Bold: false), new("Segoe UI Semibold", Bold: false)],
+};
+```
+
+Tekst over de volle breedte leest lastig in een breed venster. Met `Fluid = false` wordt hij niet breder dan `Metrics.ContainerWidth` (standaard 800) en staat hij in het midden, zoals `container` en `container-fluid` in Bootstrap:
+
+```csharp
+view.Fluid = false;
+```
+
 Een chat, met de invoer onder het gesprek:
 
 ```csharp

@@ -33,7 +33,7 @@ internal sealed class MarkdownFonts : IDisposable
         }
 
         FontStyle fontStyle = FontStyle.Regular;
-        if ((style & MarkdownStyle.Bold) != 0 || IsHeading(role))
+        if ((style & MarkdownStyle.Bold) != 0 || (IsHeading(role) && HeadingFont(role).Bold))
         {
             fontStyle |= FontStyle.Bold;
         }
@@ -79,33 +79,40 @@ internal sealed class MarkdownFonts : IDisposable
             return new Font(_codeFamily, BaseSize, style);
         }
 
-        float size = BaseSize;
-        if (IsHeading(role))
+        if (!IsHeading(role))
         {
-            size *= _metrics.HeadingScale(role - LayoutFontRole.Heading1 + 1);
+            return new Font(_baseFont.FontFamily, BaseSize, style);
         }
 
-        return new Font(_baseFont.FontFamily, size, style);
+        float size = BaseSize * _metrics.HeadingScale(LevelOf(role));
+        using FontFamily? family = TryGetFamily(HeadingFont(role).Family);
+        return new Font(family ?? _baseFont.FontFamily, size, style);
     }
+
+    private MarkdownHeadingFont HeadingFont(LayoutFontRole role) => _metrics.HeadingFont(LevelOf(role));
+
+    private static int LevelOf(LayoutFontRole heading) => heading - LayoutFontRole.Heading1 + 1;
 
     private static FontFamily ResolveFamily(string name)
     {
-        foreach (string candidate in new[] { name, FallbackCodeFamily })
-        {
-            if (string.IsNullOrWhiteSpace(candidate))
-            {
-                continue;
-            }
+        return TryGetFamily(name) ?? TryGetFamily(FallbackCodeFamily) ?? FontFamily.GenericMonospace;
+    }
 
-            try
-            {
-                return new FontFamily(candidate);
-            }
-            catch (ArgumentException)
-            {
-            }
+    /// <summary>The font family, or null when there is no name or it is not installed.</summary>
+    private static FontFamily? TryGetFamily(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return null;
         }
 
-        return FontFamily.GenericMonospace;
+        try
+        {
+            return new FontFamily(name);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
 }
