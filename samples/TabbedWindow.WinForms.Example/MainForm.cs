@@ -14,6 +14,7 @@ internal sealed class MainForm : TitleBarForm
         CloseTabsAutomatically = true,   // asks the page first: see NotePage
         SelectAfterClose = TabCloseSelection.Previous,
         ShowToolTips = true,
+        DrawTabsInLightMode = true,   // the same tab strip in light mode
     };
     private readonly MarkdownPage _markdownPage = new();
     private readonly TabNavigator _navigator;
@@ -74,10 +75,12 @@ internal sealed class MainForm : TitleBarForm
         return menu;
     }
 
-    /// <summary>The settings of the tab strip; most of them only show in dark mode.</summary>
+    /// <summary>The settings of the tab strip; in light mode most of them need the own tab strip.</summary>
     private ToolStripMenuItem CreateTabsMenu()
     {
         var tabs = new ToolStripMenuItem("Tabs");
+        if (!AppPalette.Dark)
+            AddOption("Own tab strip in light mode", true, on => _tabs.DrawTabsInLightMode = on);
         AddOption("New tab button", true, on => _tabs.ShowNewTabButton = on);
         AddOption("Close buttons", true, on => _tabs.ShowCloseButtons = on);
         AddOption("Allow closing the last tab", false, on => _tabs.AllowCloseLastTab = on);

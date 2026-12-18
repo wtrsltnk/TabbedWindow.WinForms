@@ -10,28 +10,31 @@ using System.Windows.Forms;
 namespace TabbedWindow.WinForms;
 
 /// <summary>
-/// TabControl whose tab strip is laid out and painted by this class in dark mode: one row of tab
+/// TabControl whose tab strip is laid out and painted by this class in dark mode, and in light mode with
+/// <see cref="DrawTabsInLightMode"/>: one row of tab
 /// buttons with a ✕ each, a ＋ button, and — when the tabs do not fit — scroll arrows and mouse-wheel
 /// scrolling, like the tab strip of a browser. In both modes the tabs can be dragged to reorder them, and a double-click
 /// on a tab that allows it (<see cref="IRenamableTab"/>) renames it in place. The native control only keeps the pages and the
-/// selection; its own tab buttons are never shown or hit. In light mode it falls back to the
-/// default behaviour.
+/// selection; its own tab buttons are never shown or hit. Otherwise, in light mode, it falls back
+/// to the default behaviour.
 /// </summary>
 public sealed class DarkModeTabControl : TabControl
 {
     // Same colours as the window chrome (AppPalette), so the strip matches it.
     private static readonly Color StripBack = AppPalette.WindowBack;
     private static readonly Color TabBack = AppPalette.Hover;
-    private static readonly Color TabSelected = AppPalette.ButtonBack;
+    // Light: the selected tab is white, as the native tab pages are.
+    private static readonly Color TabSelected = AppPalette.Dark ? AppPalette.ButtonBack : Color.White;
     private static readonly Color TabFore = AppPalette.WindowFore;
     private static readonly Color ButtonHot = AppPalette.ButtonPressed;
     // Inactive tabs slightly dimmed, so the active tab stands out.
-    private static readonly Color TabInactiveFore = Color.FromArgb(185, 185, 185);
+    private static readonly Color TabInactiveFore = AppPalette.Dark ? Color.FromArgb(185, 185, 185) : Color.FromArgb(96, 96, 96);
 
     /// <summary>The disc of the stop button: a muted red, softer than the window's close button.</summary>
     private static readonly Color CancelBack = Color.FromArgb(176, 62, 62);
 
-    private static bool DarkMode => AppPalette.Dark;
+    /// <summary>Whether this class paints the tab strip: always in dark mode, in light mode on request.</summary>
+    private bool CustomStrip => AppPalette.Dark || _drawTabsInLightMode;
 
     // Layout sizes in pixels at 96 dpi.
     private const int DesignStripMargin = 8;      // left of the first tab, right of the ＋ when scrolling
@@ -74,6 +77,8 @@ public sealed class DarkModeTabControl : TabControl
     /// <summary>Tabs that are being asked whether they may close.</summary>
     private readonly HashSet<TabPage> _closing = [];
 
+    private bool _drawTabsInLightMode;
+    private bool _multilineBefore;
     private bool _showNewTabButton = true;
     private bool _showCloseButtons = true;
     private bool _allowCloseLastTab;
@@ -82,11 +87,11 @@ public sealed class DarkModeTabControl : TabControl
     private float _headerFontIncrease = DefaultHeaderFontIncrease;
     private int _headerHeight;
 
-    /// <summary>Raised when the user clicks the ＋ button (dark mode only).</summary>
+    /// <summary>Raised when the user clicks the ＋ button (dark mode, or <see cref="DrawTabsInLightMode"/>).</summary>
     public event EventHandler? NewTabRequested;
 
     /// <summary>
-    /// Raised when the user clicks the ✕ on a tab button (dark mode only) or clicks a tab with the middle
+    /// Raised when the user clicks the ✕ on a tab button (dark mode, or <see cref="DrawTabsInLightMode"/>) or clicks a tab with the middle
     /// mouse button, also when the tabs show no ✕. The control does not remove the page itself, unless
     /// <see cref="CloseTabsAutomatically"/> is set.
     /// </summary>
@@ -101,7 +106,53 @@ public sealed class DarkModeTabControl : TabControl
     /// <summary>Raised when <see cref="HeaderHeight"/> has changed, for example with the font or the DPI.</summary>
     public event EventHandler? HeaderHeightChanged;
 
-    /// <summary>Whether there is a ＋ button after the tabs (dark mode only).</summary>
+    /// <summary>
+    /// Whether the control paints the tab strip itself in light mode too, in light colours, as it always
+    /// does in dark mode: with the ✕, the ＋, icons, spinners and the settings of the strip. Off by
+    /// default: then Windows paints the tabs in light mode.
+    /// </summary>
+    [DefaultValue(false)]
+    public bool DrawTabsInLightMode
+    {
+        get => _drawTabsInLightMode;
+        set
+        {
+            if (_drawTabsInLightMode == value)
+                return;
+
+            var before = CustomStrip;
+            _drawTabsInLightMode = value;
+            if (CustomStrip != before)
+                SwitchStrip();
+        }
+    }
+
+    /// <summary>From the native strip to our own or back; the handle is created anew, with or without UserPaint.</summary>
+    private void SwitchStrip()
+    {
+        EndRename(commit: false);
+        EndDrag();
+        HideTip();
+        _hot = Hit.None;
+        _scroll = 0;
+
+        if (CustomStrip)
+        {
+            _multilineBefore = Multiline;
+            Multiline = true;   // see the constructor
+        }
+        else
+        {
+            Multiline = _multilineBefore;
+        }
+
+        if (IsHandleCreated)
+            RecreateHandle();
+        UpdateHeaderHeight();
+        Invalidate();
+    }
+
+    /// <summary>Whether there is a ＋ button after the tabs (dark mode, or <see cref="DrawTabsInLightMode"/>).</summary>
     [DefaultValue(true)]
     public bool ShowNewTabButton
     {
@@ -113,7 +164,7 @@ public sealed class DarkModeTabControl : TabControl
         }
     }
 
-    /// <summary>Whether the tabs have a ✕ (dark mode only). The middle mouse button works without it too.</summary>
+    /// <summary>Whether the tabs have a ✕ (dark mode, or <see cref="DrawTabsInLightMode"/>). The middle mouse button works without it too.</summary>
     [DefaultValue(true)]
     public bool ShowCloseButtons
     {
@@ -153,7 +204,7 @@ public sealed class DarkModeTabControl : TabControl
     [DefaultValue(TabCloseSelection.First)]
     public TabCloseSelection SelectAfterClose { get; set; }
 
-    /// <summary>The minimum width of a tab button, in pixels at 96 dpi (dark mode only).</summary>
+    /// <summary>The minimum width of a tab button, in pixels at 96 dpi (dark mode, or <see cref="DrawTabsInLightMode"/>).</summary>
     [DefaultValue(DefaultMinTabWidth)]
     public int MinTabWidth
     {
@@ -167,7 +218,7 @@ public sealed class DarkModeTabControl : TabControl
     }
 
     /// <summary>
-    /// The space on each side of the text of a tab, in pixels at 96 dpi (dark mode only). The icon and
+    /// The space on each side of the text of a tab, in pixels at 96 dpi (dark mode, or <see cref="DrawTabsInLightMode"/>). The icon and
     /// the ✕ then only take extra room on tabs that have them. With null, the default, every tab reserves
     /// room for both. Only visible on tabs wider than <see cref="MinTabWidth"/>.
     /// </summary>
@@ -206,7 +257,7 @@ public sealed class DarkModeTabControl : TabControl
 
     /// <summary>The height of the tab strip in pixels: the pages start below it.</summary>
     [Browsable(false)]
-    public int HeaderHeight => DarkMode || !IsHandleCreated ? StripHeight : DisplayRectangle.Top;
+    public int HeaderHeight => CustomStrip || !IsHandleCreated ? StripHeight : DisplayRectangle.Top;
 
     public DarkModeTabControl()
     {
@@ -217,7 +268,7 @@ public sealed class DarkModeTabControl : TabControl
 
         // The native buttons are never shown in dark mode, but on a single row the native control
         // adds its own (light) scroll arrows once they overflow. On multiple rows it never does.
-        if (DarkMode)
+        if (CustomStrip)
             Multiline = true;
     }
 
@@ -227,7 +278,7 @@ public sealed class DarkModeTabControl : TabControl
         {
             // In dark mode this class shows the tooltips; the native ones belong to the hidden buttons.
             var parameters = base.CreateParams;
-            if (DarkMode)
+            if (CustomStrip)
                 parameters.Style &= ~TCS_TOOLTIPS;
             return parameters;
         }
@@ -240,11 +291,10 @@ public sealed class DarkModeTabControl : TabControl
         base.OnHandleCreated(e);
         if (SelectedTab is { } selected)
             _history.Touch(selected);
-        // UserPaint only in dark mode: then we paint the header area; in light mode the native,
-        // theme-correct painting is left alone.
-        if (DarkMode)
+        // UserPaint only when we paint the strip; otherwise the native, theme-correct painting is left alone.
+        SetStyle(ControlStyles.UserPaint, CustomStrip);
+        if (AppPalette.Dark)
         {
-            SetStyle(ControlStyles.UserPaint, true);
             foreach (TabPage page in TabPages)
                 ApplyPageTheme(page);
         }
@@ -334,9 +384,9 @@ public sealed class DarkModeTabControl : TabControl
                 _history.Add(added);
         }
         // Only once the handle exists: the designer sets UseVisualStyleBackColor after Controls.Add.
-        if (DarkMode && IsHandleCreated && e.Control is TabPage page)
+        if (AppPalette.Dark && IsHandleCreated && e.Control is TabPage page)
             ApplyPageTheme(page);
-        if (DarkMode)
+        if (CustomStrip)
             Invalidate();
     }
 
@@ -357,7 +407,7 @@ public sealed class DarkModeTabControl : TabControl
         }
         HideTip();
         _hot = Hit.None;
-        if (DarkMode)
+        if (CustomStrip)
             Invalidate();
     }
 
@@ -379,7 +429,7 @@ public sealed class DarkModeTabControl : TabControl
             _history.Touch(selected);
         base.OnSelectedIndexChanged(e);
         EndRename(commit: true);
-        if (DarkMode)
+        if (CustomStrip)
         {
             ScrollIntoView(SelectedIndex);
             Invalidate();
@@ -390,7 +440,7 @@ public sealed class DarkModeTabControl : TabControl
     {
         base.OnResize(e);
         EndRename(commit: true);
-        if (DarkMode)
+        if (CustomStrip)
         {
             ScrollIntoView(SelectedIndex);
             Invalidate();
@@ -409,7 +459,7 @@ public sealed class DarkModeTabControl : TabControl
     {
         ArgumentNullException.ThrowIfNull(page);
         // The whole strip: a button that changes width moves the ones after it.
-        if (DarkMode && page.Parent == this)
+        if (CustomStrip && page.Parent == this)
             InvalidateStrip();
     }
 
@@ -418,7 +468,7 @@ public sealed class DarkModeTabControl : TabControl
     /// <summary>After a change of the layout: keeps the selected tab in view and paints again.</summary>
     private void RefreshStrip()
     {
-        if (!DarkMode)
+        if (!CustomStrip)
             return;
         EndRename(commit: true);
         ScrollIntoView(SelectedIndex);
@@ -642,7 +692,7 @@ public sealed class DarkModeTabControl : TabControl
     }
 
     /// <summary>Where the tab button at <paramref name="index"/> is, in both modes.</summary>
-    internal Rectangle TabBounds(int index) => DarkMode ? ComputeLayout().Tabs[index] : GetTabRect(index);
+    internal Rectangle TabBounds(int index) => CustomStrip ? ComputeLayout().Tabs[index] : GetTabRect(index);
 
     /// <summary>The square at the far left of a tab button: the icon of the tab, or the spinner while it is busy.</summary>
     private static Rectangle IconBounds(Rectangle tab) => new(tab.Left, tab.Top, tab.Height, tab.Height);
@@ -760,7 +810,7 @@ public sealed class DarkModeTabControl : TabControl
 
     protected override void WndProc(ref Message m)
     {
-        if (!DarkMode)
+        if (!CustomStrip)
         {
             base.WndProc(ref m);
             return;
@@ -869,7 +919,7 @@ public sealed class DarkModeTabControl : TabControl
     {
         base.OnMouseMove(e);
         DragTo(e);
-        if (DarkMode)
+        if (CustomStrip)
             SetHot(_dragging ? Hit.None : HitTest(e.Location));
     }
 
@@ -891,7 +941,7 @@ public sealed class DarkModeTabControl : TabControl
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (DarkMode || e.Button != MouseButtons.Left)
+        if (CustomStrip || e.Button != MouseButtons.Left)
             return;
         EndRename(commit: true);
         for (int i = 0; i < TabCount; i++)
@@ -908,7 +958,7 @@ public sealed class DarkModeTabControl : TabControl
     protected override void OnMouseDoubleClick(MouseEventArgs e)
     {
         base.OnMouseDoubleClick(e);
-        if (DarkMode || e.Button != MouseButtons.Left)
+        if (CustomStrip || e.Button != MouseButtons.Left)
             return;
         for (int i = 0; i < TabCount; i++)
         {
@@ -928,7 +978,7 @@ public sealed class DarkModeTabControl : TabControl
             EndDrag();
 
         // Light mode: the middle button closes a tab (dark mode handles WM_MBUTTONUP itself).
-        if (DarkMode || e.Button != MouseButtons.Middle)
+        if (CustomStrip || e.Button != MouseButtons.Middle)
             return;
         for (int i = 0; i < TabCount; i++)
         {
@@ -955,7 +1005,7 @@ public sealed class DarkModeTabControl : TabControl
         Capture = true;
         _dragPage = TabPages[index];
         _dragStart = PointToClient(MousePosition);
-        _dragGrab = DarkMode ? _dragStart.X - ComputeLayout().Tabs[index].Left : 0;
+        _dragGrab = CustomStrip ? _dragStart.X - ComputeLayout().Tabs[index].Left : 0;
         _dragging = false;
     }
 
@@ -991,7 +1041,7 @@ public sealed class DarkModeTabControl : TabControl
                 return;
             _dragging = true;
             // The dark strip shows the tab under the mouse; the native strip can only show the cursor.
-            if (!DarkMode)
+            if (!CustomStrip)
                 Cursor = Cursors.SizeWE;
         }
         _dragX = e.X;
@@ -1017,7 +1067,7 @@ public sealed class DarkModeTabControl : TabControl
             moved = true;
         }
 
-        if (DarkMode)
+        if (CustomStrip)
         {
             if (moved)
                 ScrollIntoView(index);
@@ -1055,7 +1105,7 @@ public sealed class DarkModeTabControl : TabControl
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
-        if (DarkMode)
+        if (CustomStrip)
             SetHot(Hit.None);
     }
 
@@ -1127,7 +1177,7 @@ public sealed class DarkModeTabControl : TabControl
         SelectedIndex = index;
         var page = TabPages[index];
         var tab = TabBounds(index);
-        var text = DarkMode ? TextBounds(page, tab, ComputeLayout().ShowsClose) : Rectangle.Inflate(tab, -LogicalToDeviceUnits(4), 0);
+        var text = CustomStrip ? TextBounds(page, tab, ComputeLayout().ShowsClose) : Rectangle.Inflate(tab, -LogicalToDeviceUnits(4), 0);
 
         var box = new TextBox
         {
@@ -1136,7 +1186,7 @@ public sealed class DarkModeTabControl : TabControl
             BorderStyle = BorderStyle.FixedSingle,
             TextAlign = HorizontalAlignment.Center,
         };
-        if (DarkMode)
+        if (AppPalette.Dark)
         {
             box.BackColor = AppPalette.ListBack;
             box.ForeColor = AppPalette.ListFore;
@@ -1181,7 +1231,7 @@ public sealed class DarkModeTabControl : TabControl
         if (commit && name.Length > 0 && name != page.Text)
         {
             page.Text = name;
-            if (DarkMode)
+            if (CustomStrip)
                 ScrollIntoView(TabPages.IndexOf(page));
             Invalidate();
         }
@@ -1198,7 +1248,7 @@ public sealed class DarkModeTabControl : TabControl
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        if (!DarkMode)
+        if (!CustomStrip)
         {
             base.OnPaint(e);
             return;
@@ -1371,7 +1421,7 @@ public interface IRenamableTab
 {
 }
 
-/// <summary>A tab page with an icon at the left of its tab button (dark mode only); while the page is busy, the spinner takes its place.</summary>
+/// <summary>A tab page with an icon at the left of its tab button (dark mode, or <see cref="DarkModeTabControl.DrawTabsInLightMode"/>); while the page is busy, the spinner takes its place.</summary>
 public interface IIconTab
 {
     /// <summary>A character of the font Segoe MDL2 Assets.</summary>
@@ -1380,7 +1430,7 @@ public interface IIconTab
 
 /// <summary>
 /// A tab page that can be busy while its content stays usable: its tab button then shows a spinner and
-/// dimmed text (dark mode only), as for a page with <c>Enabled = false</c>.
+/// dimmed text (dark mode, or <see cref="DarkModeTabControl.DrawTabsInLightMode"/>), as for a page with <c>Enabled = false</c>.
 /// </summary>
 public interface IBusyTab
 {

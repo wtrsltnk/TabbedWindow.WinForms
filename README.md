@@ -5,7 +5,7 @@ Hoofdvenster voor WinForms-apps (.NET 10): het menu staat in een eigen titelbalk
 - `TitleBarForm`: basisklasse voor het venster, zonder standaardtitelbalk. Slepen, dubbelklikken, formaat wijzigen en het systeemmenu onder het icoon blijven werken. `RestoreFromMinimized` zet een geminimaliseerd venster terug zoals het was, ook gemaximaliseerd.
 - `TitleBar`: icoon, menu en vensterknoppen. `AddRightDropDown` zet een keuzelijst links van de vensterknoppen; `RightStrip` is de strip waar die in staat, of een eigen strip. `ShowSettingsButton` zet een tandwiel naast de minimaliseerknop.
 - `TitleBarMenuStrip` en `AppMenuRenderer`: het menu en zijn kleuren.
-- `DarkModeTabControl`: tabs met sluitknop, ＋-knop, scrollen en verslepen. Een klik met de middelste muisknop sluit een tab. In lichte modus tekent Windows de tabs en zijn er geen ✕ en ＋. Zie [Tabs instellen](#tabs-instellen).
+- `DarkModeTabControl`: tabs met sluitknop, ＋-knop, scrollen en verslepen. Een klik met de middelste muisknop sluit een tab. In lichte modus tekent Windows de tabs en zijn er geen ✕ en ＋, tenzij je `DrawTabsInLightMode` aanzet. Zie [Tabs instellen](#tabs-instellen).
 - `IIconTab`: een tabpagina met een icoon links op de tab (donkere modus); de spinner vervangt het zolang de pagina bezig is.
 - `IBusyTab`: een tabpagina die bezig is (spinner en gedimde tekst) en toch bruikbaar blijft. Een pagina met `Enabled = false` geldt ook als bezig.
 - `ICloseableTab`: een tabpagina die mag weigeren te sluiten, bijvoorbeeld na een vraag aan de gebruiker.
@@ -82,6 +82,7 @@ public class MainForm : TitleBarForm
 
 | Eigenschap van `DarkModeTabControl` | Standaard | |
 |---|---|---|
+| `DrawTabsInLightMode` | `false` | de eigen tabbalk ook in lichte modus, in lichte kleuren |
 | `ShowNewTabButton` | `true` | de ＋-knop |
 | `ShowCloseButtons` | `true` | de ✕ op de tabs; de middelste muisknop werkt ook zonder |
 | `AllowCloseLastTab` | `false` | ook een ✕ als er maar één tab is |
@@ -92,7 +93,7 @@ public class MainForm : TitleBarForm
 | `HeaderFontIncrease` | `1.5` | hoeveel punten het tabfont groter is dan het vensterfont; mag negatief zijn |
 | `ShowToolTips` | `false` | toont `TabPage.ToolTipText` als de muis op een tab staat |
 
-De ✕, de ＋, `MinTabWidth` en `TabPadding` gelden alleen in donkere modus.
+De ✕, de ＋, iconen, de spinner, `MinTabWidth` en `TabPadding` gelden in donkere modus, en in lichte modus alleen met `DrawTabsInLightMode`.
 
 - `AddTab(page, select: false)` voegt een tab toe zonder de selectie te wijzigen en zonder selectie-event. Ook de eerste tab wordt dan niet vanzelf actief: activeer er daarna zelf een.
 - `CloseTabAsync(page)` vraagt het eerst aan de pagina (`ICloseableTab`), verwijdert haar, meldt `TabClosed` en ruimt haar op.
