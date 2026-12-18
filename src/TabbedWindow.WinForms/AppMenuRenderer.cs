@@ -3,8 +3,12 @@ using System.Windows.Forms;
 
 namespace TabbedWindow.WinForms;
 
-/// <summary>Renderer for the menu strip and its drop-downs in the colours of <see cref="AppPalette"/>.</summary>
-public sealed class AppMenuRenderer : ToolStripProfessionalRenderer
+/// <summary>
+/// Renderer for the menu strip and its drop-downs in the colours of <see cref="AppPalette"/>. Derive
+/// from it to change a detail, for example <c>OnRenderItemImage</c> to draw a disabled item's image
+/// yourself.
+/// </summary>
+public class AppMenuRenderer : ToolStripProfessionalRenderer
 {
     private const string GlyphFontFamily = "Segoe MDL2 Assets";
     private const string CheckGlyph = "";

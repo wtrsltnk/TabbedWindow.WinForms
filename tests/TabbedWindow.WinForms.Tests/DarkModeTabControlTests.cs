@@ -296,6 +296,48 @@ public class DarkModeTabControlTests
         Assert.That(page.Cancelled, Is.EqualTo(1));
     }
 
+    [Test]
+    public void PinnedTab_HasNoCloseButton_AndDoesNotClose()
+    {
+        RequireDarkMode();
+        var pinned = new PinnedPage { Text = "pinned" };
+        _tabs.TabPages.Add(pinned);
+        AddPages("b");
+        _tabs.CloseTabsAutomatically = true;
+        var requested = new List<TabPage>();
+        _tabs.TabCloseRequested += (_, e) => requested.Add(e.Page);
+
+        ClickClose(0);
+        MiddleClick(0);
+        Assert.That(requested, Is.Empty);
+        Assert.That(_tabs.TabCount, Is.EqualTo(2));
+        Assert.That(_tabs.CloseTabAsync(pinned).Result, Is.False);
+
+        ClickClose(1);
+        Assert.That(requested, Has.Count.EqualTo(1));
+        Assert.That(_tabs.TabPages.Cast<TabPage>(), Is.EqualTo(new[] { pinned }));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Dragging_ReordersTheTabs_OnlyWhenAllowed(bool allow)
+    {
+        var pages = AddPages("a", "b", "c");
+        _tabs.AllowReorder = allow;
+        var first = _tabs.TabBounds(0);
+        var y = first.Top + first.Height / 2;
+
+        _tabs.BeginDrag(0, new Point(first.Left + 10, y));
+        _tabs.DragTo(new Point(_tabs.TabBounds(2).Right - 5, y));
+
+        var expected = allow ? new[] { pages[1], pages[2], pages[0] } : pages;
+        Assert.That(_tabs.TabPages.Cast<TabPage>(), Is.EqualTo(expected));
+    }
+
+    private sealed class PinnedPage : TabPage, IPinnedTab
+    {
+    }
+
     private sealed class CloseablePage : TabPage, ICloseableTab
     {
         public TaskCompletionSource<bool> Answer { get; } = new();

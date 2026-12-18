@@ -198,6 +198,13 @@ public sealed class DarkModeTabControl : TabControl
     public bool CloseTabsAutomatically { get; set; }
 
     /// <summary>
+    /// Whether the user can drag the tabs to change their order, in both modes. Clicking, the middle
+    /// mouse button and renaming work either way.
+    /// </summary>
+    [DefaultValue(true)]
+    public bool AllowReorder { get; set; } = true;
+
+    /// <summary>
     /// The tab to select when the selected one is removed, in whatever way. A <see cref="TabNavigator"/>
     /// has its own order for the pages removed through it.
     /// </summary>
@@ -503,8 +510,8 @@ public sealed class DarkModeTabControl : TabControl
 
     /// <summary>
     /// Closes a tab: asks the page first if it is an <see cref="ICloseableTab"/>, then removes it, raises
-    /// <see cref="TabClosed"/> and disposes the page. Returns false when the page refuses, is already
-    /// being asked, or is not in this control (any more).
+    /// <see cref="TabClosed"/> and disposes the page. Returns false when the page refuses, is pinned
+    /// (<see cref="IPinnedTab"/>), is already being asked, or is not in this control (any more).
     /// </summary>
     public Task<bool> CloseTabAsync(TabPage page)
     {
@@ -541,12 +548,14 @@ public sealed class DarkModeTabControl : TabControl
         }
         return true;
 
-        bool CanClose() => !IsDisposed && page.Parent == this && !(keepLast && TabCount <= 1);
+        bool CanClose() => !IsDisposed && page.Parent == this && page is not IPinnedTab && !(keepLast && TabCount <= 1);
     }
 
     /// <summary>The user wants to close a tab, with its ✕ or the middle mouse button.</summary>
     private async void RequestClose(TabPage page)
     {
+        if (page is IPinnedTab)
+            return;
         TabCloseRequested?.Invoke(this, new TabCloseRequestedEventArgs(page));
         if (CloseTabsAutomatically)
             await CloseTabAsync(page, keepLast: !AllowCloseLastTab);
@@ -627,7 +636,7 @@ public sealed class DarkModeTabControl : TabControl
         for (int i = 0; i < TabCount; i++)
         {
             var text = TextRenderer.MeasureText(TabPages[i].Text, Font, Size.Empty, TextFormatFlags.NoPadding).Width;
-            var (before, after) = TextMargins(TabPages[i], height, showsClose);
+            var (before, after) = TextMargins(TabPages[i], height, HasClose(TabPages[i], showsClose));
             widths[i] = Math.Max(LogicalToDeviceUnits(MinTabWidth), before + text + after);
             starts[i] = total;
             total += widths[i] + (i < TabCount - 1 ? gap : 0);
@@ -674,13 +683,16 @@ public sealed class DarkModeTabControl : TabControl
     private (int Before, int After) TextMargins(TabPage page, int height, bool showsClose)
     {
         if (TabPadding is not { } design)
-            return (height, LogicalToDeviceUnits(DesignCloseArea));
+            return (height, page is IPinnedTab ? height : LogicalToDeviceUnits(DesignCloseArea));
 
         var padding = LogicalToDeviceUnits(design);
         // A page that can be busy keeps room for its spinner, so its tab does not change width all the time.
         var hasIcon = IsBusy(page) || page is IIconTab { IconGlyph.Length: > 0 } or IBusyTab or ICancellableTab;
         return (padding + (hasIcon ? height : 0), padding + (showsClose ? height : 0));
     }
+
+    /// <summary>Whether the tab button of <paramref name="page"/> has a ✕, when the strip shows them.</summary>
+    private static bool HasClose(TabPage page, bool showsClose) => showsClose && page is not IPinnedTab;
 
     /// <summary>Area for the text of a tab button: after the icon square, before the ✕ area.</summary>
     private Rectangle TextBounds(TabPage page, Rectangle tab, bool showsClose)
@@ -748,7 +760,7 @@ public sealed class DarkModeTabControl : TabControl
                 continue;
             if (IsCancellable(i) && IconBounds(layout.Tabs[i]).Contains(point))
                 return new Hit(Part.Cancel, i);
-            return layout.ShowsClose && CloseBounds(layout.Tabs[i]).Contains(point)
+            return HasClose(TabPages[i], layout.ShowsClose) && CloseBounds(layout.Tabs[i]).Contains(point)
                 ? new Hit(Part.Close, i)
                 : new Hit(Part.Tab, i);
         }
@@ -918,7 +930,8 @@ public sealed class DarkModeTabControl : TabControl
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        DragTo(e);
+        if (e.Button == MouseButtons.Left)
+            DragTo(e.Location);
         if (CustomStrip)
             SetHot(_dragging ? Hit.None : HitTest(e.Location));
     }
@@ -997,14 +1010,17 @@ public sealed class DarkModeTabControl : TabControl
             EndDrag();
     }
 
-    private void BeginDrag(int index)
+    private void BeginDrag(int index) => BeginDrag(index, PointToClient(MousePosition));
+
+    /// <summary>The left button went down on a tab, at <paramref name="start"/>; it may become a drag.</summary>
+    internal void BeginDrag(int index, Point start)
     {
-        if (TabCount < 2)
+        if (TabCount < 2 || !AllowReorder)
             return;
         // Capture first: taking it can report a capture change, which would end the drag again.
         Capture = true;
         _dragPage = TabPages[index];
-        _dragStart = PointToClient(MousePosition);
+        _dragStart = start;
         _dragGrab = CustomStrip ? _dragStart.X - ComputeLayout().Tabs[index].Left : 0;
         _dragging = false;
     }
@@ -1029,9 +1045,9 @@ public sealed class DarkModeTabControl : TabControl
     /// make way while dragging, as in a browser. Measured against the middle of the neighbour, a
     /// tab that has just moved never jumps back, whatever the widths.
     /// </summary>
-    private void DragTo(MouseEventArgs e)
+    internal void DragTo(Point e)
     {
-        if (_dragPage == null || e.Button != MouseButtons.Left)
+        if (_dragPage == null)
             return;
 
         if (!_dragging)
@@ -1177,7 +1193,7 @@ public sealed class DarkModeTabControl : TabControl
         SelectedIndex = index;
         var page = TabPages[index];
         var tab = TabBounds(index);
-        var text = CustomStrip ? TextBounds(page, tab, ComputeLayout().ShowsClose) : Rectangle.Inflate(tab, -LogicalToDeviceUnits(4), 0);
+        var text = CustomStrip ? TextBounds(page, tab, HasClose(page, ComputeLayout().ShowsClose)) : Rectangle.Inflate(tab, -LogicalToDeviceUnits(4), 0);
 
         var box = new TextBox
         {
@@ -1353,12 +1369,13 @@ public sealed class DarkModeTabControl : TabControl
         }
         // With a padding of its own the button is exactly as wide as measured, without room for the
         // margin that TextRenderer adds.
-        TextRenderer.DrawText(g, page.Text, Font, TextBounds(page, rect, layout.ShowsClose),
+        var closes = HasClose(page, layout.ShowsClose);
+        TextRenderer.DrawText(g, page.Text, Font, TextBounds(page, rect, closes),
             busy ? AppPalette.MutedFore : selected ? TabFore : TabInactiveFore,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis
             | (TabPadding is null ? TextFormatFlags.Default : TextFormatFlags.NoPadding));
 
-        if (!layout.ShowsClose)
+        if (!closes)
             return;
 
         var close = CloseBounds(rect);
@@ -1414,6 +1431,15 @@ public interface ICloseableTab
 {
     /// <summary>Whether the tab may close now. Called on the UI thread.</summary>
     Task<bool> RequestCloseAsync();
+}
+
+/// <summary>
+/// A tab page the user cannot close, such as an overview or start page: its tab button has no ✕, the
+/// middle mouse button does nothing on it, and <see cref="DarkModeTabControl.CloseTabAsync(TabPage)"/>
+/// refuses it. The application can still remove it from <see cref="TabControl.TabPages"/>.
+/// </summary>
+public interface IPinnedTab
+{
 }
 
 /// <summary>A tab page whose title the user may change by double-clicking its tab button.</summary>

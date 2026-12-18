@@ -6,7 +6,7 @@ using System.Windows.Forms;
 namespace TabbedWindow.WinForms.Example;
 
 /// <summary>Markdown source above its <see cref="MarkdownView"/>, with a <see cref="BoxSplitter"/> in between.</summary>
-internal sealed class MarkdownPage : TabPage, IIconTab
+internal sealed class MarkdownPage : TabPage, IIconTab, IPinnedTab
 {
     private const string Sample = """
         ---
@@ -34,6 +34,7 @@ internal sealed class MarkdownPage : TabPage, IIconTab
         | `ChoiceBox`, `FlatButton`, `ThemedDialog` | the Controls tab |
         | `IBusyTab`, `ICancellableTab` | the Busy tab |
         | `IRenamableTab` | a new tab: double-click its title |
+        | `IPinnedTab` | this tab: it has no ✕ |
         | `ICloseableTab` | a new tab with text in it: close it |
         | the settings of the tabs | the Tabs menu |
 

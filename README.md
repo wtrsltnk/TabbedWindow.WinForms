@@ -9,6 +9,7 @@ Hoofdvenster voor WinForms-apps (.NET 10): het menu staat in een eigen titelbalk
 - `IIconTab`: een tabpagina met een icoon links op de tab (donkere modus); de spinner vervangt het zolang de pagina bezig is.
 - `IBusyTab`: een tabpagina die bezig is (spinner en gedimde tekst) en toch bruikbaar blijft. Een pagina met `Enabled = false` geldt ook als bezig.
 - `ICloseableTab`: een tabpagina die mag weigeren te sluiten, bijvoorbeeld na een vraag aan de gebruiker.
+- `IPinnedTab`: een tabpagina die niet dicht kan, zoals een startpagina: geen ✕, en de middelste muisknop doet er niets.
 - `IRenamableTab`: een tabpagina die je met dubbelklikken hernoemt. `ICancellableTab`: een tabpagina met een stopknop zolang hij bezig is.
 - `TabNavigator`: Ctrl+Tab in kijkvolgorde, en na sluiten terug naar de vorige tab.
 - `FlatButton`: een knop zonder rand, ook in donkere modus. Kleuren stel je in via `BackColor` en `FlatAppearance`; een afgeleide knop kiest met `TextFont` een ander font.
@@ -17,7 +18,8 @@ Hoofdvenster voor WinForms-apps (.NET 10): het menu staat in een eigen titelbalk
 - `MarkdownView`: alleen-lezen weergave van markdown, met selecteerbare tekst, tabellen, YAML front matter en zoom (Ctrl+muiswiel). Vul `Markdown`; klikken op links en het laden van afbeeldingen regel je zelf via `LinkClicked` en `ImageRequested`.
 - `ChatInputControl`: invoer voor een chat, met een tekstvak dat meegroeit en een verzendknop die een stopknop wordt zolang `Generating` aan staat. Enter verstuurt (`MessageSubmitted`), Shift+Enter begint een nieuwe regel. Met `AllowImages` kun je afbeeldingen toevoegen of plakken.
 - `ThemedDialog`: basisklasse voor dialogen, met de kleuren van het hoofdvenster, ook in de titelbalk (Windows 11).
-- `AppPalette` en `NativeTheme`: de kleuren en het donkere thema voor eigen controls.
+- `AppPalette` en `NativeTheme`: de kleuren en het donkere thema voor eigen controls. Voor lijsten en invoervelden zijn er `HeaderBack`, `HeaderFore`, `RowHover`, `RowSelected` (gelijk aan `SelectionBack`), `RowSelectedInactive`, `InputBorder` en `InputFocusBorder`; `NativeTheme.UseDarkHeaderTheme` maakt de kolomkop van een `ListView` donker.
+- `AppMenuRenderer` mag je afleiden, bijvoorbeeld om de uitgeschakelde variant van een icoon zelf te tekenen.
 
 ## Installeren
 
@@ -86,6 +88,7 @@ public class MainForm : TitleBarForm
 | `ShowNewTabButton` | `true` | de ＋-knop |
 | `ShowCloseButtons` | `true` | de ✕ op de tabs; de middelste muisknop werkt ook zonder |
 | `AllowCloseLastTab` | `false` | ook een ✕ als er maar één tab is |
+| `AllowReorder` | `true` | tabs verslepen om de volgorde te veranderen |
 | `CloseTabsAutomatically` | `false` | de control sluit een tab zelf, na `TabCloseRequested` |
 | `SelectAfterClose` | `First` | de tab die actief wordt als de actieve verdwijnt: `First`, `Neighbour` of `Previous` |
 | `MinTabWidth` | `160` | minimale breedte, in pixels bij 96 dpi |

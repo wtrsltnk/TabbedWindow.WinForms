@@ -8,6 +8,8 @@ namespace TabbedWindow.WinForms;
 public static class NativeTheme
 {
     private const string DarkExplorerTheme = "DarkMode_Explorer";
+    private const string DarkItemsViewTheme = "DarkMode_ItemsView";
+    private const int LVM_GETHEADER = 0x101F;
 
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19;
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
@@ -17,6 +19,17 @@ public static class NativeTheme
 
     /// <summary>Makes Windows paint the scroll bars of a native control dark.</summary>
     public static void UseDarkExplorerTheme(IntPtr handle) => _ = SetWindowTheme(handle, DarkExplorerTheme, null);
+
+    /// <summary>
+    /// Dark theme for the column header of a ListView, including the empty part right of the last
+    /// column, which <see cref="UseDarkExplorerTheme"/> leaves light. Pass the handle of the ListView.
+    /// </summary>
+    public static void UseDarkHeaderTheme(IntPtr listViewHandle)
+    {
+        var header = SendMessage(listViewHandle, LVM_GETHEADER, IntPtr.Zero, IntPtr.Zero);
+        if (header != IntPtr.Zero)
+            _ = SetWindowTheme(header, DarkItemsViewTheme, null);
+    }
 
     /// <summary>Makes the DWM-drawn title bar and border of a window dark.</summary>
     public static void UseDarkTitleBar(IntPtr handle)
@@ -57,6 +70,9 @@ public static class NativeTheme
 
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
     private static extern int SetWindowTheme(IntPtr hWnd, string? subAppName, string? subIdList);
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int message, IntPtr wParam, IntPtr lParam);
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);

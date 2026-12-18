@@ -82,6 +82,7 @@ internal sealed class MainForm : TitleBarForm
         if (!AppPalette.Dark)
             AddOption("Own tab strip in light mode", true, on => _tabs.DrawTabsInLightMode = on);
         AddOption("New tab button", true, on => _tabs.ShowNewTabButton = on);
+        AddOption("Drag tabs to reorder", true, on => _tabs.AllowReorder = on);
         AddOption("Close buttons", true, on => _tabs.ShowCloseButtons = on);
         AddOption("Allow closing the last tab", false, on => _tabs.AllowCloseLastTab = on);
         AddOption("Select the neighbour after closing", false, on => _tabs.SelectAfterClose = on ? TabCloseSelection.Neighbour : TabCloseSelection.Previous);
