@@ -9,7 +9,7 @@ internal sealed class NotePage : TabPage, IIconTab, IRenamableTab, ICloseableTab
 {
     private readonly TextBox _text;
 
-    public NotePage(string title)
+    public NotePage(string title, string text = "")
         : base(title)
     {
         ToolTipText = "Double-click to rename, middle-click to close";
@@ -17,6 +17,8 @@ internal sealed class NotePage : TabPage, IIconTab, IRenamableTab, ICloseableTab
         {
             Dock = DockStyle.Fill,
             Multiline = true,
+            MaxLength = 0,   // no limit
+            Text = text.ReplaceLineEndings(),
             AcceptsReturn = true,
             ScrollBars = ScrollBars.Vertical,
             BorderStyle = BorderStyle.None,
@@ -24,12 +26,13 @@ internal sealed class NotePage : TabPage, IIconTab, IRenamableTab, ICloseableTab
             BackColor = AppPalette.ButtonBack,   // as the selected tab button
             ForeColor = AppPalette.WindowFore,
         };
+        _text.UseDarkScrollBars();
         Controls.Add(_text);
     }
 
     public Task<bool> RequestCloseAsync()
         => Task.FromResult(_text.TextLength == 0
-            || MessageBox.Show(FindForm(), $"Close {Text} and lose its text?", "Close tab", MessageBoxButtons.YesNo) == DialogResult.Yes);
+            || ThemedMessageBox.Show(FindForm(), $"Close {Text} and lose its text?", "Close tab", MessageBoxButtons.YesNo) == DialogResult.Yes);
 
     public string IconGlyph => "";   // pencil
 }

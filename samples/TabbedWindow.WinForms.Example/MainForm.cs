@@ -1,6 +1,7 @@
 using System;
-using System.Diagnostics;
 using System.Drawing;
+using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace TabbedWindow.WinForms.Example;
@@ -18,20 +19,32 @@ internal sealed class MainForm : TitleBarForm
     };
     private readonly MarkdownPage _markdownPage = new();
     private readonly TabNavigator _navigator;
+    private readonly JsonSettingsStore<ExampleSettings> _store;
+    private readonly RecentFiles _recentFiles;
     private int _noteCount;
 
-    public MainForm()
+    public MainForm(JsonSettingsStore<ExampleSettings> store, SingleInstance instance)
     {
+        _store = store;
+        var settings = store.Load();
+        _recentFiles = new RecentFiles(settings.RecentFiles);
+        _recentFiles.Changed += (_, _) => Save(changed => changed.RecentFiles = [.. _recentFiles.Paths]);
+
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
         ClientSize = new Size(1000, 700);
         StartPosition = FormStartPosition.CenterScreen;
-        Text = "TabbedWindow.WinForms example";
+        LoadIconFromResource(typeof(MainForm).Assembly, "TabbedWindow.WinForms.Example.App.ico");
+        RestoreWindowPlacement(settings.Placement);   // waits until the window has loaded
 
         _tabs.TabPages.Add(_markdownPage);
         _tabs.TabPages.Add(new ChatPage());
         _tabs.TabPages.Add(new ControlsPage());
+        _tabs.TabPages.Add(new ListsPage());
+        _tabs.TabPages.Add(new EditorPage());
         _tabs.TabPages.Add(new BusyPage());
+        _tabs.TabPages.Add(new HelpTabPage(HelpTabPage.LoadMarkdown(typeof(MainForm).Assembly, "TabbedWindow.WinForms.Example.Help.md")));
+        FollowSelectedTab(_tabs, "TabbedWindow.WinForms example");
 
         var content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
         content.Controls.Add(_tabs);
@@ -42,10 +55,14 @@ internal sealed class MainForm : TitleBarForm
         InstallTitleBar(menu);   // after the other controls
         InstallZoomSelector();
         TitleBar!.ShowSettingsButton = true;
-        TitleBar.SettingsRequested += (_, _) => MessageBox.Show(this, "An app opens its settings here.", "Settings");
+        TitleBar.SettingsRequested += (_, _) => ThemedMessageBox.Show(this, $"An app opens its settings here. They are in:\n{_store.FilePath}", "Settings", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
         _navigator = new TabNavigator(_tabs);   // Ctrl+Tab
         FormClosed += (_, _) => _navigator.Dispose();
+
+        // A second start of the app ends up here, with its arguments.
+        instance.ArgumentsReceived += (_, e) => OpenFiles(e.Arguments, e.WorkingDirectory);
+        instance.Attach(this);
 
         _tabs.NewTabRequested += (_, _) => AddNote();
         _tabs.TabClosed += (_, e) =>
@@ -63,11 +80,14 @@ internal sealed class MainForm : TitleBarForm
             if (_tabs.SelectedTab is { } selected && (_tabs.TabCount > 1 || _tabs.AllowCloseLastTab))
                 await _tabs.CloseTabAsync(selected);
         }, Keys.Control | Keys.F4);
-        var otherMode = new ToolStripMenuItem(AppPalette.Dark ? "Restart in light mode" : "Restart in dark mode", null, (_, _) => RestartInOtherMode());
+        var open = new ToolStripMenuItem("Open…", null, (_, _) => ChooseFile(), Keys.Control | Keys.O);
+        var recent = RecentFilesMenu.Create(_recentFiles, OpenFile);
+        var theme = ThemeMenu.Create(_store.Load().Theme, chosen => Save(settings => settings.Theme = chosen));
+        var fail = new ToolStripMenuItem("Throw an exception", null, (_, _) => throw new InvalidOperationException("This error was not handled."));
         var exit = new ToolStripMenuItem("Exit", null, (_, _) => Close());
 
         var file = new ToolStripMenuItem("File");
-        file.DropDownItems.AddRange([newTab, closeTab, new ToolStripSeparator(), otherMode, new ToolStripSeparator(), exit]);
+        file.DropDownItems.AddRange([newTab, open, recent, closeTab, new ToolStripSeparator(), theme, fail, new ToolStripSeparator(), exit]);
 
         var menu = new TitleBarMenuStrip();
         menu.Items.Add(file);
@@ -139,11 +159,54 @@ internal sealed class MainForm : TitleBarForm
         _tabs.AddTab(page);
     }
 
-    /// <summary>The colour mode is fixed once the first window exists, so the other one takes a new process.</summary>
-    private void RestartInOtherMode()
+    private void ChooseFile()
     {
-        Process.Start(Environment.ProcessPath!, AppPalette.Dark ? [Program.LightArgument] : []).Dispose();
-        Close();
+        using var dialog = new OpenFileDialog { Filter = "Text|*.txt;*.md;*.cs;*.json|All files|*.*" };
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+            OpenFile(dialog.FileName);
+    }
+
+    private void OpenFiles(string[] paths, string directory)
+    {
+        foreach (var path in paths.Select(path => Path.Combine(directory, path)).Where(File.Exists))
+            OpenFile(path);
+    }
+
+    private void OpenFile(string path)
+    {
+        string text;
+        try
+        {
+            text = File.ReadAllText(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ThemedMessageBox.Show(this, e.Message, "Open", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+        _tabs.AddTab(new NotePage(Path.GetFileName(path), text));
+        _recentFiles.Add(path);
+    }
+
+    private void Save(Action<ExampleSettings> change)
+    {
+        var settings = _store.Load();
+        change(settings);
+        try
+        {
+            _store.Save(settings);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ThemedMessageBox.Show(this, e.Message, "Settings", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        if (!e.Cancel)
+            Save(settings => settings.Placement = CaptureWindowPlacement());
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)

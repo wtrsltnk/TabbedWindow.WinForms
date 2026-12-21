@@ -8,10 +8,17 @@
 		<ImplicitUsings>disable</ImplicitUsings>
 		<ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
 		<IsPackable>false</IsPackable>
+		<ApplicationIcon>App.ico</ApplicationIcon>
 	</PropertyGroup>
 
 	<ItemGroup>
+		<EmbeddedResource Include="App.ico" />
+		<EmbeddedResource Include="Help.md" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<ProjectReference Include="..\..\src\TabbedWindow.WinForms\TabbedWindow.WinForms.csproj" />
+		<ProjectReference Include="..\..\src\TabbedWindow.WinForms.Scintilla\TabbedWindow.WinForms.Scintilla.csproj" />
 	</ItemGroup>
 
 </Project>

@@ -42,7 +42,9 @@ jobs:
         run: dotnet test -c Release --no-build
 
       - name: Pack
-        run: dotnet pack src/TabbedWindow.WinForms -c Release --no-build $VERSION_ARGUMENT
+        run: |
+          dotnet pack src/TabbedWindow.WinForms -c Release --no-build $VERSION_ARGUMENT
+          dotnet pack src/TabbedWindow.WinForms.Scintilla -c Release --no-build $VERSION_ARGUMENT
 
       - uses: actions/upload-artifact@v7
         with:

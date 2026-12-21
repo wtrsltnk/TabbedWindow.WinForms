@@ -49,7 +49,17 @@ public sealed class ChoiceBox : Control
     public event EventHandler? SelectedIndexChanged;
 
     /// <summary>Room between the edge and the text, as in the text fields, in pixels at 96 dpi.</summary>
-    private const int TextIndent = 10;
+    internal const int TextIndent = 10;
+
+    /// <summary>Room above and below the text at the preferred height, in pixels at 96 dpi.</summary>
+    internal const int TextVerticalPadding = 5;
+
+    /// <summary>The height that fits the font, the same as that of a <see cref="FlatTextBox"/>.</summary>
+    public override Size GetPreferredSize(Size proposedSize) => new(Width, FieldHeight(this));
+
+    /// <summary>The height of a field with the font of <paramref name="control"/>.</summary>
+    internal static int FieldHeight(Control control)
+        => control.Font.Height + 2 * control.LogicalToDeviceUnits(TextVerticalPadding);
 
     protected override void OnPaint(PaintEventArgs e)
     {

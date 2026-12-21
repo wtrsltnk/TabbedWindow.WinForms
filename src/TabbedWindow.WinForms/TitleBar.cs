@@ -361,6 +361,14 @@ public sealed class TitleBar : Control
         return _icon;
     }
 
+    /// <summary>Shows the icon of the window again, after it has changed.</summary>
+    internal void ResetIcon()
+    {
+        _icon?.Dispose();
+        _icon = null;
+        Invalidate();
+    }
+
     private void ResetScaledResources()
     {
         _glyphFont?.Dispose();

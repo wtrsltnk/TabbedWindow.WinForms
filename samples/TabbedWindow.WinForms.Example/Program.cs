@@ -1,23 +1,21 @@
 using System;
-using System.Linq;
-using System.Windows.Forms;
 
 namespace TabbedWindow.WinForms.Example;
 
 internal static class Program
 {
-    public const string LightArgument = "--light";
+    private const string AppName = "TabbedWindow.WinForms.Example";
 
     [STAThread]
     private static void Main(string[] args)
     {
-        ApplicationConfiguration.Initialize();
+        if (!SingleInstance.TryStart(AppName, args, out var instance))
+            return;   // the running one has the arguments now
 
-        // Must be set before the first window is created; AppPalette reads it once.
-#pragma warning disable SYSLIB5002 // SetColorMode is marked experimental
-        Application.SetColorMode(args.Contains(LightArgument) ? SystemColorMode.Classic : SystemColorMode.Dark);
-#pragma warning restore SYSLIB5002
-
-        Application.Run(new MainForm());
+        using (instance)
+        {
+            var store = new JsonSettingsStore<ExampleSettings>(AppName);
+            TabbedApplication.Run(() => new MainForm(store, instance), store.Load().Theme);
+        }
     }
 }
