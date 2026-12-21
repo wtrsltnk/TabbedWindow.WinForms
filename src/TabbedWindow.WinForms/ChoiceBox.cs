@@ -62,7 +62,7 @@ public sealed class ChoiceBox : Control
         var arrowWidth = LogicalToDeviceUnits(28);
         var text = new Rectangle(indent, 0, Math.Max(0, Width - indent - arrowWidth), Height);
         TextRenderer.DrawText(e.Graphics, _selectedItem ?? string.Empty, Font, text, fore, back,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+            TextFormatFlags.NoPrefix | TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
         TextRenderer.DrawText(e.Graphics, Arrow, Font, new Rectangle(Width - arrowWidth, 0, arrowWidth, Height), fore, back,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
     }
@@ -153,7 +153,8 @@ public sealed class ChoiceBox : Control
         };
         foreach (var item in Items)
         {
-            var menuItem = new ToolStripMenuItem(item) { Checked = item == _selectedItem };
+            // A menu item reads a single & as the start of a shortcut key.
+            var menuItem = new ToolStripMenuItem(item.Replace("&", "&&")) { Checked = item == _selectedItem };
             menuItem.Click += (_, _) => SelectedItem = item;
             menu.Items.Add(menuItem);
         }
