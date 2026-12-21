@@ -16,6 +16,8 @@ internal static class TitleBarNative
     public const int HTSYSMENU = 3;
     public const int HTTOP = 12;
 
+    private const int WPF_RESTORETOMAXIMIZED = 2;
+
     private const int SW_RESTORE = 9;
 
     private const int SM_CYFRAME = 33;
@@ -52,10 +54,32 @@ internal static class TitleBarNative
     /// <summary>Brings a minimized window back as it was, normal or maximized.</summary>
     public static void Restore(IntPtr handle) => _ = ShowWindow(handle, SW_RESTORE);
 
+    /// <summary>Whether a minimized window becomes maximized when it is restored.</summary>
+    public static bool RestoresToMaximized(IntPtr handle)
+    {
+        var placement = new WINDOWPLACEMENT { length = Marshal.SizeOf<WINDOWPLACEMENT>() };
+        return GetWindowPlacement(handle, ref placement) && (placement.flags & WPF_RESTORETOMAXIMIZED) != 0;
+    }
+
     /// <summary>Makes Windows recalculate the non-client area, so WM_NCCALCSIZE applies immediately.</summary>
     public static void RecalculateFrame(IntPtr handle) => _ = SetWindowPos(
         handle, IntPtr.Zero, 0, 0, 0, 0,
         SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WINDOWPLACEMENT
+    {
+        public int length;
+        public int flags;
+        public int showCmd;
+        public Point minPosition;
+        public Point maxPosition;
+        public Rectangle normalPosition;   // left, top, right, bottom; not read
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowPlacement(IntPtr hWnd, ref WINDOWPLACEMENT placement);
 
     [DllImport("user32.dll")]
     private static extern int GetSystemMetricsForDpi(int index, uint dpi);

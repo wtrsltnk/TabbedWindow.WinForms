@@ -1334,6 +1334,13 @@ public sealed class DarkModeTabControl : TabControl
         g.DrawRectangle(outline, slot.X, slot.Y, slot.Width - 1, slot.Height - 1);
     }
 
+    /// <summary>
+    /// TextRenderer ignores the clip of the Graphics unless told otherwise; the text of a tab that is
+    /// scrolled partly out of view would then show behind and next to the arrows.
+    /// </summary>
+    private const TextFormatFlags TabTextFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter
+        | TextFormatFlags.PreserveGraphicsClipping;
+
     private void PaintTab(Graphics g, StripLayout layout, int index, Rectangle rect)
     {
         bool selected = index == SelectedIndex;
@@ -1359,20 +1366,20 @@ public sealed class DarkModeTabControl : TabControl
             else
             {
                 TextRenderer.DrawText(g, SpinnerFrame(), Font, spinner, AppPalette.MutedFore,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    TabTextFlags | TextFormatFlags.NoPadding);
             }
         }
         else if (page is IIconTab { IconGlyph: { Length: > 0 } icon })
         {
             TextRenderer.DrawText(g, icon, _glyphFont ?? Font, IconBounds(rect), selected ? TabFore : TabInactiveFore,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                TabTextFlags | TextFormatFlags.NoPadding);
         }
         // With a padding of its own the button is exactly as wide as measured, without room for the
         // margin that TextRenderer adds.
         var closes = HasClose(page, layout.ShowsClose);
         TextRenderer.DrawText(g, page.Text, Font, TextBounds(page, rect, closes),
             busy ? AppPalette.MutedFore : selected ? TabFore : TabInactiveFore,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis
+            TabTextFlags | TextFormatFlags.EndEllipsis
             | (TabPadding is null ? TextFormatFlags.Default : TextFormatFlags.NoPadding));
 
         if (!closes)
@@ -1387,7 +1394,7 @@ public sealed class DarkModeTabControl : TabControl
         }
 
         TextRenderer.DrawText(g, CloseGlyph, _smallGlyphFont ?? Font, close, selected || hot ? TabFore : TabInactiveFore,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            TabTextFlags | TextFormatFlags.NoPadding);
     }
 
     private void PaintButton(Graphics g, Rectangle bounds, string glyph, Font? font, Part part, bool enabled)

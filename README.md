@@ -12,30 +12,38 @@ Hoofdvenster voor WinForms-apps (.NET 10): het menu staat in een eigen titelbalk
 - `IPinnedTab`: een tabpagina die niet dicht kan, zoals een startpagina: geen ✕, en de middelste muisknop doet er niets.
 - `IRenamableTab`: een tabpagina die je met dubbelklikken hernoemt. `ICancellableTab`: een tabpagina met een stopknop zolang hij bezig is.
 - `TabNavigator`: Ctrl+Tab in kijkvolgorde, en na sluiten terug naar de vorige tab.
-- `FlatButton`: een knop zonder rand, ook in donkere modus. Kleuren stel je in via `BackColor` en `FlatAppearance`; een afgeleide knop kiest met `TextFont` een ander font.
-- `ChoiceBox`: een keuzelijst in dezelfde stijl, met vrije hoogte. Vul `Items` en lees `SelectedItem`.
+- `FlatButton`: een knop zonder rand, ook in donkere modus. `Style` kiest de kleuren: `Field` (standaard), `Toolbar` of `Primary`. Kleuren die je zelf zet via `BackColor`, `ForeColor` en `FlatAppearance` gaan voor; een afgeleide knop kiest met `TextFont` een ander font.
+- `ChoiceBox`: een keuzelijst in dezelfde stijl, met vrije hoogte. Vul `Items` en lees `SelectedItem`. `PreferredSize.Height` is de hoogte van een `FlatTextBox` met hetzelfde font.
+- `FlatTextBox`: een tekstveld met padding en zonder rand, in dezelfde stijl. `ShowPasswordToggle` zet een oogje in een wachtwoordveld; via `TextBox` kom je bij het tekstvak zelf.
+- `ThemedListView`: een lijst met kolommen die zichzelf tekent, ook de kop en de groepskoppen. Zie [Lijsten](#lijsten).
+- `ThemedDataGridView`: een grid in de kleuren van de app, met rij- en kophoogtes die de dpi volgen.
+- `HelpTabPage`: een tabpagina met een helptekst in markdown. `HelpTabPage.LoadMarkdown` leest die uit een embedded resource.
 - `BoxSplitter`: een sleepbalk die de hoogte van het vak erboven verandert, voor vakken onder elkaar in een scrollend paneel.
 - `MarkdownView`: alleen-lezen weergave van markdown, met selecteerbare tekst, tabellen, YAML front matter en zoom (Ctrl+muiswiel). Vul `Markdown`; klikken op links en het laden van afbeeldingen regel je zelf via `LinkClicked` en `ImageRequested`.
 - `ChatInputControl`: invoer voor een chat, met een tekstvak dat meegroeit en een verzendknop die een stopknop wordt zolang `Generating` aan staat. Enter verstuurt (`MessageSubmitted`), Shift+Enter begint een nieuwe regel. Met `AllowImages` kun je afbeeldingen toevoegen of plakken.
-- `ThemedDialog`: basisklasse voor dialogen, met de kleuren van het hoofdvenster, ook in de titelbalk (Windows 11).
-- `AppPalette` en `NativeTheme`: de kleuren en het donkere thema voor eigen controls. Voor lijsten en invoervelden zijn er `HeaderBack`, `HeaderFore`, `RowHover`, `RowSelected` (gelijk aan `SelectionBack`), `RowSelectedInactive`, `InputBorder` en `InputFocusBorder`; `NativeTheme.UseDarkHeaderTheme` maakt de kolomkop van een `ListView` donker.
+- `ThemedDialog`: basisklasse voor dialogen, met de kleuren van het hoofdvenster, ook in de titelbalk (Windows 11). Tekstvakken, lijsten en boomweergaven krijgen de kleuren van de app; zet `ThemeChildControls` op `false` als je dat niet wilt.
+- `ThemedMessageBox`: `MessageBox` in de kleuren van de app, met dezelfde overloads. `InputDialog` vraagt om één regel tekst, met een controle als je die meegeeft.
+- `TabbedApplication`, `AppTheme`, `ThemeMenu`, `SingleInstance`, `JsonSettingsStore<T>`, `RecentFiles` en `RecentFilesMenu`: zie [Opstarten en instellingen](#opstarten-en-instellingen).
+- `AppPalette` en `NativeTheme`: de kleuren en het donkere thema voor eigen controls. Voor lijsten en invoervelden zijn er `HeaderBack`, `HeaderFore`, `RowHover`, `RowSelected` (gelijk aan `SelectionBack`), `RowSelectedInactive`, `InputBorder` en `InputFocusBorder`; voor tekst `ErrorFore`, `LinkFore`, `GutterFore`, `SuccessFore`, `WarningFore` en `DangerFore`; `HighlightBack` voor zoektreffers en `SuccessBack` met `SuccessBadgeFore` voor een badge. `NativeTheme.UseDarkScrollBars` maakt de scrollbars van een control donker, `NativeTheme.UseDarkHeaderTheme` maakt de kolomkop van een `ListView` donker.
+- `ScintillaTheme` en `SyntaxPalette`: dezelfde kleuren voor een Scintilla-editor, in het aparte package `TabbedWindow.WinForms.Scintilla`.
 - `AppMenuRenderer` mag je afleiden, bijvoorbeeld om de uitgeschakelde variant van een icoon zelf te tekenen.
 
 ## Installeren
 
 ```
 dotnet add package TabbedWindow.WinForms
+dotnet add package TabbedWindow.WinForms.Scintilla   # alleen voor een Scintilla-editor
 ```
 
 ## Gebruik
 
-Zet in `Program.cs` de kleurmodus vóór het eerste venster; `AppPalette` leest die één keer:
+Start de app in `Program.cs` met `TabbedApplication.Run`. Die zet de dpi-modus en de kleurmodus vóór het eerste venster; `AppPalette` leest die één keer:
 
 ```csharp
-ApplicationConfiguration.Initialize();
-Application.SetColorMode(SystemColorMode.Dark);
-Application.Run(new MainForm());
+TabbedApplication.Run(() => new MainForm(), AppTheme.Dark);
 ```
+
+Zelf doen kan ook, met `Application.SetColorMode` vóór het eerste venster.
 
 Het venster:
 
@@ -116,7 +124,7 @@ var tabs = new DarkModeTabControl
 public class NotePage : TabPage, ICloseableTab
 {
     public Task<bool> RequestCloseAsync()
-        => Task.FromResult(MessageBox.Show("Sluiten?", Text, MessageBoxButtons.YesNo) == DialogResult.Yes);
+        => Task.FromResult(ThemedMessageBox.Show("Sluiten?", Text, MessageBoxButtons.YesNo) == DialogResult.Yes);
 }
 ```
 
@@ -144,7 +152,7 @@ Markdown in een tab:
 
 ```csharp
 var view = new MarkdownView { Dock = DockStyle.Fill, Markdown = "# Titel\n\nTekst met een [link](https://example.com)." };
-view.LinkClicked += (_, e) => MessageBox.Show(e.Target);
+view.LinkClicked += (_, e) => ThemedMessageBox.Show(e.Target);
 page.Controls.Add(view);
 ```
 
@@ -182,6 +190,109 @@ page.Controls.Add(view);
 page.Controls.Add(input);
 ```
 
+### Lijsten
+
+```csharp
+var list = new ThemedListView { Dock = DockStyle.Fill };
+list.Columns.Add("Naam", 260);
+list.Columns.Add("Status", 120);
+
+var item = list.Items.Add("Rapport");
+item.UseItemStyleForSubItems = false;
+var status = item.SubItems.Add("Klaar");
+status.BackColor = AppPalette.SuccessBack;   // een eigen achtergrond maakt er een pil van
+status.ForeColor = AppPalette.SuccessBadgeFore;
+
+list.HighlightText = "rap";                                // markeert zoektreffers
+list.ShowBadge(item, "Gekopieerd", TimeSpan.FromSeconds(2));
+list.Locked = true;                                        // geen klikken en toetsen, wel scrollen
+```
+
+Een rij is 26 pixels hoog (bij 96 dpi), tenzij je zelf een `SmallImageList` zet.
+
+### Dialogen
+
+```csharp
+if (ThemedMessageBox.Show(this, "Verwijderen?", "Mijn app", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+    Delete();
+
+var name = InputDialog.Show(this, "Hernoemen", "Nieuwe naam:", oldName,
+    validate: text => text.Trim().Length == 0 ? "Vul een naam in." : null);   // null na Cancel
+```
+
+De knoppen en menu's van het package zijn Nederlands als `CurrentUICulture` dat is, en anders Engels.
+
+### Opstarten en instellingen
+
+Eén exemplaar van de app, met de instellingen in `%APPDATA%\MijnApp\settings.json`:
+
+```csharp
+[STAThread]
+static void Main(string[] args)
+{
+    if (!SingleInstance.TryStart("MijnApp", args, out var instance))
+        return;   // de app draait al en heeft de argumenten gekregen
+
+    using (instance)
+    {
+        var store = new JsonSettingsStore<Settings>("MijnApp");
+        TabbedApplication.Run(() => new MainForm(store, instance), store.Load().Theme);
+    }
+}
+
+public class Settings
+{
+    public AppTheme Theme { get; set; }
+    public WindowPlacement? Placement { get; set; }
+    public List<string> RecentFiles { get; set; } = [];
+}
+```
+
+In het hoofdvenster, een `TitleBarForm`:
+
+```csharp
+LoadIconFromResource(typeof(MainForm).Assembly, "MijnApp.App.ico");
+RestoreWindowPlacement(store.Load().Placement);   // wacht tot het venster geladen is
+FollowSelectedTab(_tabs, "Mijn app");             // titel: "tab - Mijn app"
+
+instance.ArgumentsReceived += (_, e) => OpenFiles(e.Arguments);   // een tweede start
+instance.Attach(this);                                            // dit venster komt dan naar voren
+
+var recent = new RecentFiles(store.Load().RecentFiles);
+recent.Changed += (_, _) => Save(settings => settings.RecentFiles = [.. recent.Paths]);
+file.DropDownItems.Add(RecentFilesMenu.Create(recent, OpenFile));
+file.DropDownItems.Add(ThemeMenu.Create(store.Load().Theme, theme => Save(settings => settings.Theme = theme)));
+
+FormClosing += (_, _) => Save(settings => settings.Placement = CaptureWindowPlacement());
+
+void Save(Action<Settings> change)
+{
+    var settings = store.Load();   // een kopie
+    change(settings);
+    store.Save(settings);
+}
+```
+
+- `TabbedApplication.Run` toont onverwachte fouten in een `ThemedMessageBox`.
+- Is `settings.json` onleesbaar, dan geeft `Load` de standaardwaarden en staat de reden in `ReadError`. Het bestand blijft staan tot de volgende `Save`.
+- Een nieuw thema geldt pas na een herstart; `ThemeMenu` meldt dat.
+
+### Scintilla
+
+Met het package `TabbedWindow.WinForms.Scintilla`:
+
+```csharp
+var editor = new Scintilla { Dock = DockStyle.Fill, LexerName = "cpp" };
+ScintillaTheme.Apply(editor);   // eerst: dit zet alle stijlen terug
+editor.Styles[Style.Cpp.Word].ForeColor = SyntaxPalette.Keyword;
+editor.Styles[Style.Cpp.String].ForeColor = SyntaxPalette.String;
+```
+
+## Overstappen naar 1.5
+
+- `ThemedDialog` kleurt nu ook de tekstvakken, lijsten en boomweergaven in de dialoog, behalve waar je zelf een kleur hebt gezet. Zet `ThemeChildControls` op `false` voor het oude gedrag.
+- Een `FlatButton` zonder eigen kleuren krijgt nu die van `FlatButtonStyle.Field`, in plaats van de kleur van zijn parent. `FlatButtonStyle.Toolbar` houdt de kleur van de parent.
+
 ## Voorbeeld-app
 
 `samples/TabbedWindow.WinForms.Example` laat alle onderdelen zien, in donkere en lichte modus:
@@ -197,9 +308,10 @@ Vereist de .NET 10 SDK op Windows.
 ```
 dotnet test
 dotnet pack src/TabbedWindow.WinForms -c Release
+dotnet pack src/TabbedWindow.WinForms.Scintilla -c Release
 ```
 
-Het package komt in `artifacts`.
+De packages komen in `artifacts`.
 
 ## Uitbrengen
 

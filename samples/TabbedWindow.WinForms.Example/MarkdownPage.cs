@@ -39,7 +39,9 @@ internal sealed class MarkdownPage : TabPage, IIconTab, IPinnedTab
         | Part | Where to see it |
         |------|-----------------|
         | `ChatInputControl` | the Chat tab |
-        | `ChoiceBox`, `FlatButton`, `ThemedDialog` | the Controls tab |
+        | `ChoiceBox`, `FlatTextBox`, `FlatButton`, dialogs | the Controls tab |
+        | `ThemedListView`, `ThemedDataGridView` | the Lists tab |
+        | `ScintillaTheme`, `SyntaxPalette` | the Editor tab |
         | `IBusyTab`, `ICancellableTab` | the Busy tab |
         | `IRenamableTab` | a new tab: double-click its title |
         | `IPinnedTab` | this tab: it has no ✕ |

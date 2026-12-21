@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Drawing;
 using System.Runtime.InteropServices;
+using System.Windows.Forms;
 
 namespace TabbedWindow.WinForms;
 
@@ -19,6 +20,31 @@ public static class NativeTheme
 
     /// <summary>Makes Windows paint the scroll bars of a native control dark.</summary>
     public static void UseDarkExplorerTheme(IntPtr handle) => _ = SetWindowTheme(handle, DarkExplorerTheme, null);
+
+    /// <summary>
+    /// Makes the scroll bars of a control dark: at once when it already has a handle, and again for every
+    /// handle it gets later. Does nothing in light mode. Calling it more than once does no harm.
+    /// </summary>
+    public static void UseDarkScrollBars(this Control control)
+    {
+        ArgumentNullException.ThrowIfNull(control);
+        if (!AppPalette.Dark)
+            return;
+
+        control.HandleCreated -= Control_HandleCreated;
+        control.HandleCreated += Control_HandleCreated;
+        if (control.IsHandleCreated)
+            UseDarkExplorerTheme(control.Handle);
+
+        // A DataGridView has its scroll bars as separate controls.
+        foreach (Control child in control.Controls)
+        {
+            if (child is ScrollBar)
+                child.UseDarkScrollBars();
+        }
+    }
+
+    private static void Control_HandleCreated(object? sender, EventArgs e) => UseDarkExplorerTheme(((Control)sender!).Handle);
 
     /// <summary>
     /// Dark theme for the column header of a ListView, including the empty part right of the last

@@ -38,6 +38,24 @@ public static class AppPalette
     public static readonly Color InputBorder = Dark ? Color.FromArgb(80, 80, 80) : Color.FromArgb(180, 180, 180);
     public static readonly Color InputFocusBorder = Color.FromArgb(0, 120, 212);
 
+    // Text with a meaning.
+    public static readonly Color ErrorFore = Dark ? Color.FromArgb(244, 108, 108) : Color.FromArgb(205, 49, 49);
+    public static readonly Color LinkFore = Dark ? Color.FromArgb(86, 156, 214) : Color.FromArgb(0, 102, 204);
+    /// <summary>Line numbers.</summary>
+    public static readonly Color GutterFore = Dark ? Color.FromArgb(133, 133, 133) : Color.FromArgb(110, 110, 110);
+    /// <summary>Behind the matches of a search.</summary>
+    public static readonly Color HighlightBack = Dark ? Color.FromArgb(120, 98, 20) : Color.FromArgb(255, 226, 120);
+
+    // Status colours, the same in both themes.
+    public static readonly Color SuccessFore = Color.FromArgb(46, 160, 67);
+    public static readonly Color WarningFore = Color.FromArgb(210, 153, 34);
+    public static readonly Color DangerFore = Color.FromArgb(211, 58, 47);
+
+    /// <summary>The background of a badge that reports success; its text is in <see cref="SuccessBadgeFore"/>.</summary>
+    public static readonly Color SuccessBack = Dark ? Color.FromArgb(30, 110, 60) : Color.FromArgb(220, 244, 226);
+    /// <summary>The text on <see cref="SuccessBack"/>.</summary>
+    public static readonly Color SuccessBadgeFore = Dark ? Color.FromArgb(230, 255, 236) : Color.FromArgb(16, 110, 48);
+
     // Windows convention for the close button in the title bar, the same in both themes.
     public static readonly Color CloseHover = Color.FromArgb(232, 17, 35);
     public static readonly Color ClosePressed = Color.FromArgb(241, 112, 122);

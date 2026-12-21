@@ -49,7 +49,17 @@ public sealed class ChoiceBox : Control
     public event EventHandler? SelectedIndexChanged;
 
     /// <summary>Room between the edge and the text, as in the text fields, in pixels at 96 dpi.</summary>
-    private const int TextIndent = 10;
+    internal const int TextIndent = 10;
+
+    /// <summary>Room above and below the text at the preferred height, in pixels at 96 dpi.</summary>
+    internal const int TextVerticalPadding = 5;
+
+    /// <summary>The height that fits the font, the same as that of a <see cref="FlatTextBox"/>.</summary>
+    public override Size GetPreferredSize(Size proposedSize) => new(Width, FieldHeight(this));
+
+    /// <summary>The height of a field with the font of <paramref name="control"/>.</summary>
+    internal static int FieldHeight(Control control)
+        => control.Font.Height + 2 * control.LogicalToDeviceUnits(TextVerticalPadding);
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -62,7 +72,7 @@ public sealed class ChoiceBox : Control
         var arrowWidth = LogicalToDeviceUnits(28);
         var text = new Rectangle(indent, 0, Math.Max(0, Width - indent - arrowWidth), Height);
         TextRenderer.DrawText(e.Graphics, _selectedItem ?? string.Empty, Font, text, fore, back,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+            TextFormatFlags.NoPrefix | TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
         TextRenderer.DrawText(e.Graphics, Arrow, Font, new Rectangle(Width - arrowWidth, 0, arrowWidth, Height), fore, back,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
     }
@@ -153,7 +163,8 @@ public sealed class ChoiceBox : Control
         };
         foreach (var item in Items)
         {
-            var menuItem = new ToolStripMenuItem(item) { Checked = item == _selectedItem };
+            // A menu item reads a single & as the start of a shortcut key.
+            var menuItem = new ToolStripMenuItem(item.Replace("&", "&&")) { Checked = item == _selectedItem };
             menuItem.Click += (_, _) => SelectedItem = item;
             menu.Items.Add(menuItem);
         }
