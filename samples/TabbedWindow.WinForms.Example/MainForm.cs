@@ -161,7 +161,7 @@ internal sealed class MainForm : TitleBarForm
 
     private void ChooseFile()
     {
-        using var dialog = new OpenFileDialog { Filter = "Text|*.txt;*.md;*.cs;*.json|All files|*.*" };
+        using var dialog = new OpenFileDialog { Filter = "Text|*.txt;*.md;*.cs;*.json|Images|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.tif;*.tiff;*.ico|All files|*.*" };
         if (dialog.ShowDialog(this) == DialogResult.OK)
             OpenFile(dialog.FileName);
     }
@@ -174,6 +174,13 @@ internal sealed class MainForm : TitleBarForm
 
     private void OpenFile(string path)
     {
+        if (ImagePage.IsImage(path))
+        {
+            _tabs.AddTab(new ImagePage(path));
+            _recentFiles.Add(path);
+            return;
+        }
+
         string text;
         try
         {
