@@ -20,6 +20,7 @@ Hoofdvenster voor WinForms-apps (.NET 10): het menu staat in een eigen titelbalk
 - `HelpTabPage`: een tabpagina met een helptekst in markdown. `HelpTabPage.LoadMarkdown` leest die uit een embedded resource.
 - `BoxSplitter`: een sleepbalk die de hoogte van het vak erboven verandert, voor vakken onder elkaar in een scrollend paneel.
 - `MarkdownView`: alleen-lezen weergave van markdown, met selecteerbare tekst, tabellen, YAML front matter en zoom (Ctrl+muiswiel). Vul `Markdown`; klikken op links en het laden van afbeeldingen regel je zelf via `LinkClicked` en `ImageRequested`.
+- `ImageView`: weergave van één afbeelding, ingepast of gezoomd (muiswiel, Ctrl+plus/min, Ctrl+0 inpassen, Ctrl+1 of dubbelklik voor 100%), met slepen om te pannen en GIFs die afspelen. Zie [Afbeeldingen](#afbeeldingen).
 - `ChatInputControl`: invoer voor een chat, met een tekstvak dat meegroeit en een verzendknop die een stopknop wordt zolang `Generating` aan staat. Enter verstuurt (`MessageSubmitted`), Shift+Enter begint een nieuwe regel. Met `AllowImages` kun je afbeeldingen toevoegen of plakken.
 - `ThemedDialog`: basisklasse voor dialogen, met de kleuren van het hoofdvenster, ook in de titelbalk (Windows 11). Tekstvakken, lijsten en boomweergaven krijgen de kleuren van de app; zet `ThemeChildControls` op `false` als je dat niet wilt.
 - `ThemedMessageBox`: `MessageBox` in de kleuren van de app, met dezelfde overloads. `InputDialog` vraagt om één regel tekst, met een controle als je die meegeeft.
@@ -189,6 +190,23 @@ input.MessageSubmitted += (_, e) =>
 page.Controls.Add(view);
 page.Controls.Add(input);
 ```
+
+### Afbeeldingen
+
+`ImageView` doet zelf geen I/O: de app zet `Image` en blijft daar eigenaar van. Geef het oude beeld pas vrij nadat je een ander of `null` hebt gezet. De pijltjestoetsen vragen via `StepRequested` om de vorige of volgende afbeelding:
+
+```csharp
+var view = new ImageView { Dock = DockStyle.Fill };
+view.StepRequested += (_, e) => ShowImage(index + e.Direction);
+view.ZoomChanged += (_, _) => status.Text = $"{Math.Round(view.Zoom * 100)}%";   // ook bij inpassen
+page.Controls.Add(view);
+
+var old = view.Image;
+view.Image = Image.FromStream(stream);   // houd de stream open zolang het beeld leeft
+old?.Dispose();
+```
+
+`Message` zet een regel midden in het vlak, zoals "Laden…" of waarom een bestand niet te tonen is. `FitMode`, `Zoom`, `FitToWindow` en `ZoomToActualSize` sturen de zoom vanuit een menu; `ImageZoom.Steps` zijn de trappen. De kleuren volgen de modus van de app; een eigen variant maak je met `ImageViewColors.Dark with { Background = Color.Black }`. De rekenkern zit in `ImageViewLayout`.
 
 ### Lijsten
 
