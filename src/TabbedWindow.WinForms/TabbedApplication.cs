@@ -20,6 +20,10 @@ public static class TabbedApplication
     {
         ArgumentNullException.ThrowIfNull(createMainForm);
 
+        // First: WinForms refuses to change the mode once any window handle exists in the process, and
+        // the setup below may create one (issue #16).
+        SetUnhandledExceptionMode();
+
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -27,11 +31,24 @@ public static class TabbedApplication
         Application.SetColorMode(ToColorMode(theme));
 #pragma warning restore SYSLIB5002
 
-        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => ShowThreadException(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => ShowFatalError(e.ExceptionObject);
 
         Application.Run(createMainForm());
+    }
+
+    private static void SetUnhandledExceptionMode()
+    {
+        try
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        }
+        catch (InvalidOperationException)
+        {
+            // A window handle already exists, created by the application or by another thread. The mode
+            // then stays Automatic, which also catches the exception and raises ThreadException, unless
+            // the configuration of the application says otherwise.
+        }
     }
 
     internal static SystemColorMode ToColorMode(AppTheme theme) => theme switch
